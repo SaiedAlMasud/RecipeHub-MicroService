@@ -1,0 +1,7 @@
+spring:
+  datasource:
+    url: ${INTERACTION_TEST_DB_URL}
+    username: ${INTERACTION_TEST_DB_USERNAME}
+    password: ${INTERACTION_TEST_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/test-migration

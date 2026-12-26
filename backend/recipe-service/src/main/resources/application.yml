@@ -1,6 +1,17 @@
 spring:
   application:
     name: recipe-service
+  datasource:
+    url: ${RECIPE_DB_URL}
+    username: ${RECIPE_DB_USERNAME}
+    password: ${RECIPE_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
 
 server:
   address: 127.0.0.1
