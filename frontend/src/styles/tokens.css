@@ -1,0 +1,115 @@
+@theme {
+  --color-ink: #1b1a17;
+  --color-muted: #6b6760;
+  --color-line: #e7e3db;
+  --color-page: #fbfaf7;
+  --color-surface: #ffffff;
+  --color-accent: #c73e1d;
+  --color-accent-hover: #a93216;
+  --color-input-border: #d9d4c9;
+  --color-accent-tint: #fbeae5;
+  --color-accent-tint-text: #a93216;
+  --color-published-bg: #e9eee2;
+  --color-published-text: #3f5a2a;
+  --color-draft-bg: #f4eccb;
+  --color-draft-text: #6b5200;
+
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-display: 'Fraunces', Georgia, serif;
+
+  --radius-input: 14px;
+  --radius-card: 24px;
+  --radius-panel: 32px;
+  --radius-pill: 999px;
+
+  --container-content: 1280px;
+
+  --shadow-none: none;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-standard: 0.2s;
+}
+
+:root {
+  --page-gutter: clamp(20px, 4vw, 48px);
+  --focus-ring: 2px solid #c73e1d;
+  --focus-ring-offset: 3px;
+  --header-min-height: 76px;
+  --transition-fast: 0.2s ease;
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    background-color: var(--color-page);
+    color: var(--color-ink);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.03em;
+  }
+
+  :focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  ::selection {
+    background-color: var(--color-accent-tint);
+    color: var(--color-accent-tint-text);
+  }
+
+  a,
+  button,
+  input,
+  textarea,
+  select {
+    transition:
+      color var(--duration-standard) var(--ease-standard),
+      background-color var(--duration-standard) var(--ease-standard),
+      border-color var(--duration-standard) var(--ease-standard),
+      opacity var(--duration-standard) var(--ease-standard);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility page-container {
+  width: 100%;
+  max-width: var(--container-content);
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
+}
+
+@utility text-eyebrow {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
