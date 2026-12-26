@@ -10,7 +10,7 @@ import { RecipeDetailPage } from '../features/recipes/pages/RecipeDetailPage';
 import { RecipeFormPage } from '../features/recipes/pages/RecipeFormPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
-export const router = createBrowserRouter([
+export const routes = [
   {
     path: '/',
     element: <MainLayout />,
@@ -30,4 +30,6 @@ export const router = createBrowserRouter([
       { path: '/register', element: <RegisterPage /> },
     ],
   },
-]);
+];
+
+export const router = createBrowserRouter(routes);

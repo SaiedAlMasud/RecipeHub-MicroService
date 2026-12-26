@@ -10,6 +10,7 @@ STUB_PID=""
 cleanup() {
     if [ -f "$ROOT/logs/nginx.pid" ]; then
         nginx -p "$ROOT/" -c nginx.conf -s quit >/dev/null 2>&1 || true
+        rm -f "$ROOT/logs/nginx.pid"
     fi
     if [ -n "$STUB_PID" ]; then
         kill "$STUB_PID" >/dev/null 2>&1 || true
@@ -54,6 +55,29 @@ if actual != expected:
 PY
 }
 
+assert_json_error() {
+    local expected_status="$1"
+    local expected_code="$2"
+    local expected_path="$3"
+    python3 - "$BODY_FILE" "$expected_status" "$expected_code" "$expected_path" <<'PY'
+import json
+import sys
+
+path, status, code, expected_path = sys.argv[1:5]
+with open(path, encoding="utf-8") as fh:
+    data = json.load(fh)
+if data.get("status") != int(status):
+    raise SystemExit(f"FAIL: expected JSON status {status}, got {data.get('status')!r}")
+if data.get("code") != code:
+    raise SystemExit(f"FAIL: expected JSON code {code!r}, got {data.get('code')!r}")
+if data.get("path") != expected_path:
+    raise SystemExit(f"FAIL: expected JSON path {expected_path!r}, got {data.get('path')!r}")
+for field in ("message", "requestId", "timestamp"):
+    if not data.get(field):
+        raise SystemExit(f"FAIL: JSON error envelope missing {field}")
+PY
+}
+
 assert_header() {
     local name="$1"
     local expected="$2"
@@ -75,6 +99,9 @@ assert_no_header_in_body() {
         fail "upstream received stripped header ${name}"
     fi
 }
+
+# Validate the gateway config before starting any processes.
+nginx -t -q -p "$ROOT/" -c nginx.conf
 
 # Start stub upstreams on 8081-8083.
 python3 "$ROOT/tests/stub_upstream.py" >/dev/null 2>&1 &
@@ -125,8 +152,8 @@ done
 for path in /internal /internal/users /actuator /actuator/health /api/v1/unknown; do
     status="$(request GET "$path")"
     assert_status 404 "$status"
-    assert_json_field status 404
-    assert_json_field code RESOURCE_NOT_FOUND
+    assert_header Content-Type application/json
+    assert_json_error 404 RESOURCE_NOT_FOUND "$path"
 done
 
 # Forwarded headers, request ID propagation, and stripping X-Internal-Api-Key.
@@ -172,7 +199,7 @@ STUB_PID=""
 sleep 0.2
 status="$(request GET /api/v1/auth/login)"
 assert_status 503 "$status"
-assert_json_field status 503
-assert_json_field code DEPENDENCY_UNAVAILABLE
+assert_header Content-Type application/json
+assert_json_error 503 DEPENDENCY_UNAVAILABLE /api/v1/auth/login
 
 echo "PASS: Nginx gateway smoke tests passed"
