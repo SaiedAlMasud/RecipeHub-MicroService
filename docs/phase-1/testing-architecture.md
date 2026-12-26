@@ -162,12 +162,12 @@ Version pinning happens in the foundation phase with compatibility verification.
 | Integration | recipe client validation success/not-found/down, lazy orphan cleanup, delta call best effort |
 | Migration | fresh `interaction_db` migration + PK |
 
-### 4.4 api-gateway
+### 4.4 nginx-gateway
 
 | Area | Tests |
 |---|---|
-| Routing | each route prefix forwards to correct service (WireMock/embedded stub or integration) |
-| Security | protected route 401, invalid token 401, `/internal/**` blocked, internal header stripped, JWT forwarded |
+| Routing | each route prefix forwards to correct service (stub/health upstream or integration) |
+| Security | `/internal/**` blocked, internal headers stripped, forwarded headers preserved; edge JWT validation tested only after an approved mechanism is configured |
 | CORS | allowed origin preflight success; disallowed origin rejected; credentials header |
 | Errors | 404 unknown path, 503 unreachable, 504 timeout, error envelope + request ID |
 | Config | route definitions load; no business logic |

@@ -89,17 +89,6 @@ RecipeHub/
 ├── backend/                         # Java + Spring Boot multi-module Maven build
 │   ├── pom.xml                      # parent/aggregator POM (dependency management, plugin config)
 │   │
-│   ├── api-gateway/                 # Spring Cloud Gateway (reactive) — NO database, NO business logic
-│   │   ├── pom.xml
-│   │   └── src/
-│   │       ├── main/java/com/recipehub/gateway/
-│   │       │   ├── GatewayApplication.java
-│   │       │   ├── config/          # routes, CORS, security, error handling
-│   │       │   └── filter/          # request ID, internal header stripping
-│   │       ├── main/resources/
-│   │       │   └── application.yml
-│   │       └── test/java/com/recipehub/gateway/
-│   │
 │   ├── auth-service/                # Authentication & User Service
 │   │   ├── pom.xml
 │   │   └── src/
@@ -164,7 +153,8 @@ RecipeHub/
 │   ├── documentation/               # reserved (or deprecated; no shared SQL)
 │   └── migrations/                  # DEPRECATED: do not add migrations here (see §4)
 │
-├── infrastructure/                  # future phases only (Docker, CI/CD, deployment)
+├── infrastructure/                  # Nginx gateway now; Docker/CI/CD/deployment later
+│   ├── nginx/                       # Nginx API Gateway config (D1) — NO business logic
 │   ├── docker/                      # future Dockerfiles / Docker Compose (Phase 8)
 │   └── scripts/                     # future local/dev scripts
 │
@@ -183,13 +173,13 @@ RecipeHub/
 | `design/` | Authoritative visual reference; never modified | Existing |
 | `frontend/` | React SPA with feature-based structure | Foundation phase (after approval) |
 | `backend/pom.xml` | Aggregator/parent POM; manages module list and compatible plugin/dependency versions | Foundation phase |
-| `backend/api-gateway/` | Reactive edge gateway; config and filters only; no DB/Flyway | Foundation phase |
+| `infrastructure/nginx/` | Nginx API Gateway; reverse-proxy config only; no DB/Flyway/business logic | Foundation phase |
 | `backend/auth-service/` | Owns `auth_db`, user/auth logic, its Flyway migrations | Foundation phase skeleton; logic in auth phase |
 | `backend/recipe-service/` | Owns `recipe_db`, recipe/discovery logic, its Flyway migrations | Foundation phase skeleton; logic in recipe phases |
 | `backend/interaction-service/` | Owns `interaction_db`, favorites, its Flyway migrations | Foundation phase skeleton; logic in interaction phase |
 | `*/src/main/resources/db/migration/` | Per-service Flyway migrations (`V1__...sql`) | As schema work begins |
 | `database/` | Legacy placeholder from initial workspace; no shared migrations | Existing; deprecated for new work |
-| `infrastructure/` | Reserved for Docker/CI/deployment in later approved phases | Later |
+| `infrastructure/` | Nginx gateway now; Docker/CI/deployment in later approved phases | Foundation phase / later |
 | `.github/workflows/` | Reserved for GitHub Actions in Phase 8 | Later |
 
 ---
@@ -203,10 +193,10 @@ RecipeHub/
 
 ---
 
-## 5. Repository Initialization (Proposed, Not Done in Phase 1)
+## 5. Repository Initialization
 
-- The workspace is currently **not a Git repository**.
-- Proposed for the foundation phase after approval: `git init`, complete `.gitignore` (Java/Maven, Node/Vite, IDE, build outputs, `.env*` except `.env.example`), initial commit.
+- Git is already initialized.
+- `.gitignore` excludes Java/Maven, Node/Vite, IDE/OS, logs, secrets, and build outputs while preserving `.env.example`, Maven Wrapper files, `package-lock.json`, and `design/`; initial foundation commit follows verification.
 - `.env.example` files contain placeholders only; real secrets are supplied via environment/external secret management.
 - No generated code, build artifacts, `node_modules`, or `target/` are committed.
 
@@ -216,8 +206,8 @@ RecipeHub/
 
 | Item | Convention |
 |---|---|
-| Backend Maven modules / folders | `api-gateway`, `auth-service`, `recipe-service`, `interaction-service` (kebab-case) |
-| Java base packages | `com.recipehub.gateway`, `com.recipehub.auth`, `com.recipehub.recipe`, `com.recipehub.interaction` |
+| Backend Maven modules / folders | `auth-service`, `recipe-service`, `interaction-service` (kebab-case); Nginx gateway under `infrastructure/nginx/` |
+| Java base packages | `com.recipehub.auth`, `com.recipehub.recipe`, `com.recipehub.interaction` |
 | Databases | `auth_db`, `recipe_db`, `interaction_db` |
 | Flyway migrations | `V<version>__<lower_snake_description>.sql` |
 | React components | PascalCase files (e.g. `RecipeCard.tsx`) |

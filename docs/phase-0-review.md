@@ -66,7 +66,7 @@ RecipeHub is a greenfield, web-based recipe management and sharing platform. Use
 
 Findings:
 - **No application code, configuration, migrations, tests, or dependencies exist.** Only `AGENTS.md`, `plan.md`, and the design HTML have content.
-- **The directory is not a Git repository** (`.git` is absent) despite the plan's Git/GitHub requirement. Initializing Git must be an explicit Phase 1 task with user approval.
+- **The directory is a Git repository** (`.git` is present) and Git is already initialized. Repository hygiene (`.gitignore`) and baseline commits remain Foundation tasks.
 - `.gitignore` and `README.md` are placeholders with zero bytes.
 - `docs/` already exists with the structure suggested in `plan.md` §18, so writing `docs/phase-0-review.md` does not require creating `docs/`.
 - `database/migrations/` exists as an empty placeholder. Actual Flyway migrations will live with each owning service (recommended), so this shared folder is likely to become obsolete or documentation-only — confirm in Phase 1.
@@ -357,7 +357,7 @@ Open role questions:
 React SPA
    │ REST /api/v1 (HTTPS, JSON)
    ▼
-API Gateway (Spring Cloud Gateway)
+API Gateway (Nginx)
    ├── /api/v1/auth/**, /api/v1/users/**  → Auth/User Service
    ├── /api/v1/recipes/**, /api/v1/categories/**, /api/v1/home/** → Recipe Service
    └── /api/v1/favorites/**, /api/v1/likes/** → Interaction Service
@@ -541,8 +541,8 @@ Future services get their own database. No shared tables. Cross-service IDs are 
 
 | Technology | Assessment |
 |---|---|
-| Java 21 LTS + Spring Boot | Compatible. Use a current stable Spring Boot 3.x (or newer stable line if verified at implementation) that supports Java 21; pin exact versions in Maven. |
-| Spring Cloud Gateway | Needs a Spring Cloud release train compatible with the chosen Boot version; reactive (WebFlux) — services remain servlet. Requires approval as it is not listed in `plan.md` §2. List in the stack only after approval. |
+| Java 21 LTS + Spring Boot | Compatible. Spring Boot 4.2.1 is approved; Java 21 is supported. Pin exact versions in Maven. |
+| Nginx API Gateway | Approved gateway (D1). Nginx Open Source does not provide built-in JWT validation; edge validation approach must be documented and validated before authentication implementation. Spring Cloud Gateway is not used. |
 | Spring Security | Supports resource-server JWT validation (`spring-boot-starter-oauth2-resource-server`, Nimbus), BCrypt/Argon2, method security. |
 | Spring Data JPA / Hibernate | Compatible; use `ddl-auto=validate`; avoid lazy-loading leaks in DTO mapping. |
 | Flyway | Compatible; note Flyway version bundled with Boot supports the PostgreSQL version used. Pin PostgreSQL version consistently. |
@@ -561,7 +561,7 @@ Future services get their own database. No shared tables. Cross-service IDs are 
 
 - `spring-boot-starter-oauth2-resource-server` (JWT validation) — effectively part of Spring Security; low risk.
 - `springdoc-openapi` — needed to satisfy OpenAPI/Swagger requirement.
-- `spring-cloud-starter-gateway` — needed for API Gateway; **not in plan's stack list**, needs explicit approval.
+- Nginx — approved API Gateway/reverse proxy (D1); no Spring Cloud Gateway dependency.
 - `spring-boot-starter-validation` — Bean Validation.
 - `flyway-core` + `flyway-database-postgresql` — Flyway for PostgreSQL.
 - `bucket4j` or gateway rate limiter — only when rate limiting is implemented (later); not now.
@@ -571,7 +571,7 @@ Future services get their own database. No shared tables. Cross-service IDs are 
 
 ### 8.3 Version and dependency risks
 
-- Spring Boot / Spring Cloud Gateway / Springdoc version alignment is a common breakage point; pin and verify at Phase 1, not by guessing.
+- Spring Boot / Springdoc version alignment is a common breakage point; pin and verify at Phase 1, not by guessing.
 - Tailwind v3 vs v4 API/config differences; design tokens must be defined once.
 - Flyway + PostgreSQL major version support matrix.
 - BCrypt 72-byte limit; Argon2 needs BouncyCastle.
@@ -596,7 +596,7 @@ Future services get their own database. No shared tables. Cross-service IDs are 
 | 9 | Serving scaling impossible with free-text ingredients | Medium / Medium | Structured ingredient model (amount/unit/name) and rounding rules approved before Phase 3 |
 | 10 | Image upload storage decision delayed blocks recipe images | Medium / Medium | Decide URL-only vs upload in Phase 0/1; isolate storage behind abstraction |
 | 11 | No real food photographs provided; CSS abstractions are placeholders | High / Low | Confirm placeholder-illustration vs real-photo approach and asset sourcing |
-| 12 | Repository not under Git despite requirement | Certain / Low | Approve `git init` and first commit in Phase 1 |
+| 12 | Repository already under Git; `.gitignore` and baseline commit needed | Low / Low | Complete `.gitignore` and make baseline commits in Foundation |
 | 13 | Docker deferred to Phase 8 while tests need PostgreSQL/Testcontainers | Medium / Medium | Use local PostgreSQL in early phases or approve a minimal dev DB container earlier |
 | 14 | Email-dependent features (reset/verification/notifications) have no provider or templates | High / Medium | Defer until provider/requirements approved; document MVP limitation |
 | 15 | Plan vs. design mismatches (difficulty, tip, drafts, profile image, share, contact footer) | High / Medium | Resolve via open questions before Phase 2/3 |
@@ -627,11 +627,11 @@ Future services get their own database. No shared tables. Cross-service IDs are 
 | E11 | **Categories model** | (a) Fixed seeded list of 5, (b) admin-managed from start | **(a) seeded in MVP**, admin management when Admin phase approved; clarify whether "Quick & easy" is a category (recommend it is not — remove chip link or treat as a shortcut) | Affects schema, admin scope, navigation |
 | E12 | **Discovery filter semantics** | Confirm: category multi-select, difficulty multi-select, cooking-time buckets, search by title/ingredient, sort options, page size | **Adopt design's set**: category, difficulty, cooking time buckets; search title+ingredient; sorts Newest/Popular/Quickest; page size 9; AND across groups, OR within group; ingredient filter via search or separate? | Prevents mismatch between Browse UI and API/query |
 | E13 | **Home "Featured"/"Popular" source** | (a) seeded/curated, (b) computed by favorites, (c) admin-managed | **(a) curated/seed data in MVP**, document; later admin curation | Cross-service favorite counts are not directly queryable from Recipe DB |
-| E14 | **API Gateway technology + stack approval** | (a) Spring Cloud Gateway, (b) other | **(a) Spring Cloud Gateway**, added to approved stack | Not in `plan.md` §2; required by proposed architecture |
+| E14 | **API Gateway technology + stack approval** | Nginx vs Spring Cloud Gateway | **Nginx (approved D1)**; Spring Cloud Gateway excluded | Approved by project owner |
 | E15 | **Database topology** | (a) one PostgreSQL cluster with DB-per-service, (b) schema-per-service, (c) separate clusters | **(a)** for dev/initial; separate clusters later if needed | Enforces ownership with least operational overhead |
 | E16 | **Email-dependent features** | Include password reset/email verification now? Which email provider? | **Defer** until provider approved; design token tables now, implement in a later sub-phase | Needs external email service/secrets and template decisions |
 | E17 | **Admin bootstrap & admin scope** | Who becomes admin, how; what admin UI/workflow | Seed/config-based bootstrap; require admin requirements + designs before Phase 5 | Plan demands server-side admin auth; design has no admin pages |
-| E18 | **Git initialization** | Initialize repo and first commit in Phase 1? | **Yes** | Required by plan; currently not a git repo |
+| E18 | **Git initialization** | Initialize repo and first commit in Phase 1? | **Yes — already initialized** | Git repository exists; complete `.gitignore` and baseline commit |
 | E19 | **Testing database in early phases** | (a) local PostgreSQL, (b) Testcontainers (needs Docker now), (c) H2 (rejected) | **(a) local PostgreSQL** until Docker is approved, then Testcontainers | Docker is Phase 8; H2 is not approved/compatible with PostgreSQL specifics |
 | E20 | **API conventions** | Base path/versioning (`/api/v1`), error format (custom envelope vs RFC 7807), pagination shape | **`/api/v1`**, consistent error envelope with status/code/message/field errors/request ID (as plan §10.2), pagination metadata (`page`, `size`, `totalElements`, `totalPages`) | Contracts must be stable before frontend/backend work |
 | E21 | **Token lifetime policy** | Access 15m; refresh 7 vs 14/30 days; multi-device sessions | **Access 15m, refresh 7 days, rotation, multiple devices allowed, logout current/all** | Security/UX tradeoff; affects schema and tests |
@@ -674,9 +674,9 @@ Phases follow `plan.md` §14 with architecture decisions made concrete. Every ph
 - **Objective:** Establish a working, testable multi-module baseline.
 - **Scope:** Repository structure under a Maven multi-module backend and `frontend/` app; common parent POM; gateway/auth/recipe/interaction skeleton services; Vite React TS app with Tailwind + router + design tokens + base layout; dev PostgreSQL databases (local); environment configuration pattern; OpenAPI skeleton; error envelope convention; test scaffolding.
 - **Tasks:**
-  1. `git init`, `.gitignore` (Java/Maven/Node/IDE/env), README; first commit after approval.
-  2. Backend multi-module Maven build (`backend/pom.xml`, modules `api-gateway`, `auth-service`, `recipe-service`, `interaction-service`, optional `common` shared module for error/DTO utilities — avoid over-sharing; approve).
-  3. Pin Java/Spring Boot/Spring Cloud/springdoc/Flyway/PostgreSQL versions and verify build.
+  1. Git is already initialized; complete `.gitignore` (Java/Maven/Node/IDE/env), README; baseline commit after approval.
+  2. Backend multi-module Maven build (`backend/pom.xml`, modules `auth-service`, `recipe-service`, `interaction-service`; Nginx gateway under `infrastructure/nginx/`; avoid shared module over-sharing).
+  3. Pin Java/Spring Boot 4.2.1/Nginx/springdoc/Flyway/PostgreSQL versions and verify build.
   4. Per-service Spring Boot apps: minimal Boot entrypoints, Actuator health/info, common error handler, request ID filter, validation starter, JPA + Flyway configured, `ddl-auto=validate`.
   5. Gateway: routes for planned prefixes, CORS for Vite dev origin, global error handling; no business logic.
   6. PostgreSQL local setup instructions; one database per service + app roles; baseline Flyway migration (empty or minimal schema marker per service).
@@ -777,7 +777,7 @@ Phases follow `plan.md` §14 with architecture decisions made concrete. Every ph
 
 ## 12. Final Recommendations
 
-1. **Approve a lean architecture:** API Gateway (Spring Cloud Gateway) + Auth/User Service + Recipe Service + Interaction Service. Do **not** create Notification, Payment, or dedicated Reporting/Moderation services until requirements and designs exist.
+1. **Approve a lean architecture:** API Gateway (Nginx) + Auth/User Service + Recipe Service + Interaction Service. Do **not** create Notification, Payment, or dedicated Reporting/Moderation services until requirements and designs exist.
 2. **Approve JWT access tokens (RS256, 15 min) + rotating refresh tokens in HttpOnly cookies (7 days),** with server-side refresh storage, reuse detection, BCrypt/Argon2id hashing, and role/ownership checks in every service. Keep tokens out of localStorage. Defer Google sign-in and email-dependent flows.
 3. **Adopt a DB-per-service on one PostgreSQL cluster for now**, with Flyway migrations owned per service, no cross-service DB access, and opaque IDs. Use local PostgreSQL for early-phase tests until Docker is approved.
 4. **Resolve the design/plan conflicts before UI work:** remove or approve Google buttons; confirm difficulty, cook's tip, drafts, image URL-only for MVP, structured ingredients with scaling, fixed categories, and the "Quick & easy" chip.

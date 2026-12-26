@@ -47,9 +47,9 @@ Where this document proposes something that is not yet an explicitly confirmed r
                                         ▼
                          ┌──────────────────────────────┐
                          │        API Gateway           │
-                         │  (Spring Cloud Gateway)      │
-                         │  routing · CORS · edge JWT   │
-                         │  request ID · no business    │
+                         │           (Nginx)            │
+                         │  routing · CORS · request ID │
+                         │  edge JWT TBD · no business  │
                          └───┬───────────┬───────────┬──┘
                              │           │           │
              /api/v1/auth/** │           │           │ /api/v1/favorites/**
@@ -106,18 +106,18 @@ The Phase 0 plan listed up to seven proposed backend components. The recommendat
 
 ### 4.2 API Gateway technology
 
-**Selected: Spring Cloud Gateway (reactive, WebFlux-based).**
+**Selected: Nginx (approved D1). Spring Cloud Gateway is not used.**
 
-- It is the natural Spring ecosystem gateway for a Spring Boot stack, supports declarative Java/route configuration, global filters, CORS, request-ID propagation, and JWT validation with `spring-boot-starter-oauth2-resource-server`.
-- It is **not listed in `plan.md` §2**; adding it is a major dependency addition that requires explicit approval (tracked as an approval item in `technical-decisions.md`).
-- The gateway is reactive (WebFlux) while business services remain servlet-based; this is intentional and supported.
-- Spring Boot, Spring Cloud, and gateway release-train versions must be compatible and pinned during foundation work. The exact versions are verified at that time, not guessed here.
+- Nginx provides reverse-proxy routing, header propagation, CORS configuration, request-size/timeout controls, and blocking of `/internal/**` without business logic.
+- Nginx Open Source does not provide built-in JWT validation equivalent to Spring Cloud Gateway. The exact edge JWT validation approach (e.g., `auth_request`, njs, or no edge validation) remains a technical design item to document and validate before authentication implementation.
+- Every backend service independently validates access JWTs as a resource server (P2); the gateway must not be described as validating JWTs unless the chosen mechanism is configured and tested.
+- Nginx and remaining dependency versions are verified and pinned during foundation work, not guessed here. Spring Boot 4.2.1 is approved.
 
 **Gateway responsibilities**
 
 1. Route external requests by path prefix to the owning service.
 2. Apply CORS: allow only the configured frontend origin(s), the required methods and headers, and credentials (needed for the refresh cookie).
-3. Validate access JWTs at the edge for protected routes and reject malformed/expired tokens early.
+3. Edge JWT validation only if an approved, documented, tested mechanism is configured; otherwise services independently validate access JWTs and reject malformed/expired tokens.
 4. Forward the original `Authorization` header to services; do **not** invent trusted identity headers that clients could spoof.
 5. Generate/propagate `X-Request-Id` (correlation ID) and return it in error responses.
 6. Strip/deny client-supplied internal headers (`X-Internal-Api-Key`) and reject any request to `/internal/**` (404) so internal APIs are never publicly routable.
@@ -128,15 +128,13 @@ The Phase 0 plan listed up to seven proposed backend components. The recommendat
 
 - No business rules, no database access, no aggregation/composition of business responses, no token issuance, no user/recipe decisions.
 
-**Gateway dependency requirements (for approval)**
+**Gateway requirements**
 
-| Dependency | Purpose |
+| Requirement | Purpose |
 |---|---|
-| `spring-cloud-starter-gateway` | Routing, filters, reactive edge |
-| `spring-boot-starter-oauth2-resource-server` | Edge JWT validation (Nimbus) |
-| `spring-boot-starter-actuator` | Health/info |
-| Spring Cloud release train compatible with the chosen Spring Boot version | Version alignment |
-| Spring WebFlux (transitive via gateway) | Reactive runtime |
+| Nginx Open Source (pinned version) | Reverse proxy, routing, headers, CORS, `/internal/**` blocking |
+| Gateway-level JWT validation mechanism (TBD before authentication phase) | Edge validation only if documented, approved, configured, and tested |
+| No Spring Cloud Gateway or Spring Cloud dependency | D1 approved architecture |
 
 No Redis, rate limiter, or service-discovery dependency is required for MVP. Services are addressed by configured static URLs/ports locally and by configuration later.
 
@@ -332,7 +330,7 @@ This is a logical/local topology only. No containers, scripts, or databases are 
 Detailed risks and open decisions are in `technical-decisions.md`. Key architectural risks:
 
 1. **Operational complexity of four runtimes** — mitigated by three lean services, shared conventions, static local configuration, and deferred containerization.
-2. **Gateway dependency approval** — Spring Cloud Gateway and version alignment must be approved/pinned before foundation implementation.
+2. **Gateway edge-validation approach** — Nginx is approved as the gateway; the edge JWT validation approach and Nginx version must be documented/validated before authentication implementation.
 3. **Cross-service consistency** — `favorite_count`, author display data, and orphaned favorites are eventually consistent and handled without distributed transactions.
 4. **Missing async infrastructure** — acceptable for MVP; notifications/moderation/reporting deferred rather than building a broker without requirements.
 5. **Stateless access-token revocation window** — up to 15 minutes; accepted for MVP and documented.

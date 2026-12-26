@@ -12,9 +12,9 @@ Companion documents: `system-architecture.md`, `authentication-design.md`, `data
 
 | Concern | Convention |
 |---|---|
-| Language/runtime | Java 21 (or approved newer LTS), Spring Boot 3.x (compatible pinned version) |
+| Language/runtime | Java 21 (or approved newer LTS), Spring Boot 4.2.1 (approved) |
 | Build | Maven, independent module per service under a parent/aggregator `backend/pom.xml` |
-| HTTP | Spring Web (servlet) for the three business services; Spring Cloud Gateway (WebFlux) for the gateway |
+| HTTP | Spring Web (servlet) for the three business services; Nginx for the gateway |
 | Persistence | Spring Data JPA + Hibernate, `ddl-auto=validate`; Flyway owns schema |
 | Security | Spring Security; servlet services are OAuth2 resource servers validating RS256 JWTs |
 | Validation | Jakarta Bean Validation on request DTOs; service-layer business validation |

@@ -59,18 +59,16 @@ These are recommended by this design and should be approved as a package (indivi
 
 Each item lists: **Decision required / Options / Recommended / Reasoning / Blocking**.
 
-### D1 — Spring Cloud Gateway dependency
-- **Decision required:** Approve Spring Cloud Gateway as the API Gateway implementation and add it to the stack.
-- **Options:** (a) Spring Cloud Gateway; (b) another Spring-compatible gateway; (c) no gateway (rejected by architecture).
-- **Recommended:** (a) Spring Cloud Gateway.
-- **Reasoning:** Natural Spring ecosystem choice; supports routing, filters, CORS, JWT validation; reactive while services remain servlet. It is not in `plan.md` §2, so explicit approval is required. Spring Cloud release train must match the chosen Spring Boot version.
-- **Blocking:** **Yes — foundation phase** (backend skeleton/gateway).
+### D1 — API Gateway (Approved)
+- **Approved outcome:** Use **Nginx** as the API Gateway/reverse proxy. Do not add Spring Cloud Gateway.
+- **Constraint:** Nginx Open Source does not provide built-in JWT validation equivalent to Spring Cloud Gateway. The edge JWT validation approach must be documented and validated before authentication implementation; every backend service must independently validate access JWTs.
+- **Blocking:** Resolved for foundation phase; edge JWT validation remains an authentication-phase design item.
 
-### D2 — Exact dependency versions
-- **Decision required:** Pin Java LTS, Spring Boot, Spring Cloud, PostgreSQL major, springdoc, Flyway, Tailwind major (v3 vs v4), React/TypeScript/Vite/Node versions.
-- **Options:** Use current stable compatible versions verified at foundation; or preselect specific versions now.
-- **Recommended:** Verify and pin a compatible stable set at the start of the foundation phase (Java 21 LTS, current stable Spring Boot 3.x + matching Spring Cloud, PostgreSQL 16/17, Tailwind one major chosen once).
-- **Reasoning:** Avoids version guesses and incompatibilities; all stack versions are compatible per Phase 0 review but must be verified.
+### D2 — Exact dependency versions (Spring Boot 4.2.1 Approved)
+- **Approved outcome:** **Spring Boot 4.2.1 is approved.**
+- **Decision required:** Verify and pin compatible stable versions for Java LTS, PostgreSQL major, springdoc, Flyway, Tailwind major (v3 vs v4), React/TypeScript/Vite/Node at Foundation start.
+- **Recommended:** Verify and pin a compatible stable set at the start of the foundation phase (Java 21 LTS, Spring Boot 4.2.1, PostgreSQL 18-compatible Flyway, Tailwind one major chosen once).
+- **Reasoning:** Avoids version guesses and incompatibilities; remaining stack versions must be verified and pinned.
 - **Blocking:** **Yes — foundation phase.**
 
 ### D3 — Internal service-to-service authentication
@@ -226,7 +224,7 @@ Each item lists: **Decision required / Options / Recommended / Reasoning / Block
 
 | # | Risk | Area | Likelihood / Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | Gateway/Spring Cloud version incompatibility | Build/deps | Medium / Medium | D1/D2: pin compatible versions and verify in foundation |
+| R1 | Gateway/dependency version incompatibility | Build/deps | Medium / Medium | D1/D2: use Nginx gateway, Spring Boot 4.2.1 approved; pin remaining compatible versions and verify in foundation |
 | R2 | Scope creep into deferred features (likes, comments, notifications, payments, moderation) | Delivery | High / High | Confirmed MVP scope; only approved features; defer service creation |
 | R3 | Missing design screens/states lead to inconsistent UI | Frontend | High / Medium | D12: approve derived patterns or provide designs |
 | R4 | Token security mistakes (localStorage, refresh reuse, weak keys, missing CSRF) | Security | Medium / High | Follow auth design; security tests; secrets via env; review checklist |
@@ -271,12 +269,12 @@ Each item lists: **Decision required / Options / Recommended / Reasoning / Block
 ## 7. Approvals Needed Before Implementation
 
 **To start the foundation phase:**
-- D1 Spring Cloud Gateway approval.
-- D2 version pinning plan (verified at start of foundation).
+- D1 Nginx gateway (approved; Spring Cloud Gateway excluded).
+- D2 version pinning plan (Spring Boot 4.2.1 approved; remaining versions verified at start of foundation).
 - D13 fonts hosting.
 - D18 local PostgreSQL testing approach (+ later tool approvals as needed).
-- D19 Git initialization.
-- D12 derived design-state patterns (at least loading/error patterns needed for foundation shell if any UI is built).
+- D19 Git initialization (Git is already initialized).
+- D12 derived design-state patterns (approved).
 
 **Before authentication implementation:**
 - P1/P2/P10/P12 (auth package), D10, D11, D17 (confirm deferral), D21, D22.

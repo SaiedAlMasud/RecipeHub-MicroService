@@ -33,7 +33,7 @@ Existing files (`AGENTS.md`, `plan.md`, `docs/phase-0-review.md`, `design/Recipe
 ### 2.1 Architecture
 - **React SPA → API Gateway → 3 business services**, plus one PostgreSQL instance hosting 3 separate databases.
 - **Services:** auth-service (auth + user), recipe-service (recipes/categories/discovery/home), interaction-service (favorites).
-- **API Gateway:** Spring Cloud Gateway selected (reactive); responsibilities limited to routing, CORS, edge JWT validation, request IDs, `/internal/**` blocking, error shaping. **Spring Cloud Gateway requires explicit approval** as it is not in `plan.md` §2.
+- **API Gateway:** Nginx selected (approved D1); responsibilities limited to reverse-proxy routing, CORS, request IDs, `/internal/**` blocking, and edge error shaping. Edge JWT validation remains subject to a documented and tested approach before authentication implementation; every backend service independently validates access JWTs. Spring Cloud Gateway is not used.
 - No notification, reporting/moderation, or payment services created; no message broker, no Redis. Justified by lack of approved requirements/design and to avoid speculative services.
 
 ### 2.2 Authentication / Authorization
@@ -91,12 +91,12 @@ Full detail (options, recommendation, reasoning, blocking status) is in `docs/ph
 ### Required before foundation implementation
 | ID | Decision | Recommendation |
 |---|---|---|
-| D1 | Spring Cloud Gateway approval | Approve Spring Cloud Gateway |
-| D2 | Exact version pinning | Verify/pin compatible stable versions at foundation start |
+| D1 | API Gateway (approved) | Nginx; Spring Cloud Gateway excluded |
+| D2 | Exact version pinning | Spring Boot 4.2.1 approved; verify/pin remaining compatible stable versions at foundation start |
 | D13 | Fonts hosting | Self-host OFL woff2 |
 | D18 | Early test DB & test tools | Local PostgreSQL; approve MSW/Playwright/contract tool later |
-| D19 | Git initialization | Initialize in foundation phase |
-| D12 | Derived design states/screens | Approve design-system derivation or supply designs |
+| D19 | Git initialization | Git is already initialized |
+| D12 | Derived design states/screens | Approved; derive from design system |
 
 ### Required before authentication phase
 - Auth package (P1, P2, P10, P12), D10 refresh family cap, D11 profile fields/screens, D21 CSRF/throttling approach, D22 duplicate-email trade-off, confirm D17 deferral of email flows.
@@ -118,16 +118,16 @@ Full detail (options, recommendation, reasoning, blocking status) is in `docs/ph
 
 | Area | Readiness | Notes |
 |---|---|---|
-| Architecture (services, gateway, boundaries) | Ready | Confirmed 3-service design; gateway dependency approval needed |
+| Architecture (services, gateway, boundaries) | Ready | Confirmed 3-service design; Nginx gateway approved (D1) |
 | Authentication design | Ready | Validated config; awaits package approval and Phase 2 |
 | Database design | Ready | Logical design complete; no blocking schema ambiguity except D5/D6/D9 confirmations |
 | API contracts | Ready | Complete for MVP; confirm minor decisions (D22/D23) |
 | Frontend architecture | Ready with design-gap decisions | Routes/components/tokens defined; missing states/screens and font hosting need approval |
 | Service communication | Ready | Internal auth decision (D3) needed before cross-service implementation |
 | Testing strategy | Ready | Local PostgreSQL and later tool approvals needed |
-| Project structure | Ready | No application projects created yet; Git init pending approval |
+| Project structure | Ready | No application projects created yet; Git is already initialized |
 
-**Verdict:** Phase 1 design is complete and internally consistent. Implementation of the foundation phase (as defined in `plan.md`, including repository initialization, backend/frontend skeletons, database connectivity, health checks, baseline tests) can start once the required decisions in §4 are approved — especially **D1 Spring Cloud Gateway**, **D2 versions**, **D13 fonts**, **D18 testing DB**, **D19 Git init**, and **D12 derived states**. Recipe and authentication phases have additional feature decisions listed in §4.
+**Verdict:** Phase 1 design is complete and internally consistent. Implementation of the foundation phase (as defined in `plan.md`, including backend/frontend skeletons, database connectivity, health checks, baseline tests) can start once the remaining required decisions in §4 are approved — including **D2 versions (Spring Boot 4.2.1 approved)**, **D13 fonts**, and **D18 testing DB**. **D1 Nginx gateway**, **D12 derived states**, and **D19 Git initialization (already initialized)** are approved. Recipe and authentication phases have additional feature decisions listed in §4.
 
 **MVP scope confirmed by this design:** registration/login/logout/refresh, profile read/update/password change, recipe CRUD with draft/publish, categories (seeded), discovery/search/filter/sort/pagination, home lists, favorites. Everything else is deferred until explicitly approved.
 
