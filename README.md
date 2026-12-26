@@ -164,8 +164,9 @@ The gateway listens on `127.0.0.1:8080` and proxies:
 | `/api/v1/home`, `/api/v1/categories`, `/api/v1/recipes/**` | `recipe-service` `127.0.0.1:8082` |
 | `/api/v1/favorites/**` | `interaction-service` `127.0.0.1:8083` |
 
-`/healthz` is served by Nginx. `/internal/**`, `/actuator/**`, unknown paths,
-and deferred routes return a gateway 404. CORS allows the local frontend origin
+`/healthz` is served by Nginx. `/internal/**`, `/actuator/**`, API documentation
+paths (`/v3/api-docs/**`, `/swagger-ui/**`), unknown paths, and deferred routes return a
+gateway 404. CORS allows the local frontend origin
 `http://localhost:5173`. Gateway-level JWT validation is not implemented in
 Foundation; see `infrastructure/nginx/README.md` for details.
 

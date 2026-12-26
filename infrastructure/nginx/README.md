@@ -18,8 +18,9 @@ Gateway listens on `127.0.0.1:8080` and proxies:
 | `/api/v1/home`, `/api/v1/categories`, `/api/v1/recipes/**` | `recipe-service` `127.0.0.1:8082` |
 | `/api/v1/favorites/**` | `interaction-service` `127.0.0.1:8083` |
 
-`/healthz` is served by Nginx. `/internal/**`, `/actuator/**`, unknown paths, and deferred
-feature routes are not proxied. Gateway-level JWT validation is not implemented in foundation.
+`/healthz` is served by Nginx. `/internal/**`, `/actuator/**`, `/v3/api-docs/**`,
+`/swagger-ui/**`, unknown paths, and deferred feature routes are not proxied. Gateway-level
+JWT validation is not implemented in foundation.
 
 CORS allows the local frontend origin `http://localhost:5173` with credentials and the headers
 `Authorization`, `Content-Type`, `X-CSRF-Header`, and `X-Request-Id`. Update the `$cors_allow_origin`

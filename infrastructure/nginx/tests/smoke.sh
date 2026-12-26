@@ -149,7 +149,7 @@ for route in "/api/v1/auth/login:auth-service" \
 done
 
 # Blocking internal APIs and actuator; JSON 404 envelope.
-for path in /internal /internal/users /actuator /actuator/health /api/v1/unknown; do
+for path in /internal /internal/users /actuator /actuator/health /v3/api-docs /v3/api-docs.yaml /swagger-ui.html /swagger-ui/index.html /api/v1/unknown; do
     status="$(request GET "$path")"
     assert_status 404 "$status"
     assert_header Content-Type application/json
