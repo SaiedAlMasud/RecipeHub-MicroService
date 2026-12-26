@@ -1,0 +1,217 @@
+# RecipeHub
+
+RecipeHub is a recipe-sharing platform built as a React + TypeScript frontend, a
+set of independent Spring Boot services, a local PostgreSQL database per service,
+and an Nginx API Gateway.
+
+This repository currently contains the **Foundation baseline only**: service
+skeletons, local PostgreSQL roles/databases, PostgreSQL connectivity and Flyway
+smoke tests, an Nginx gateway foundation, a frontend design/layout shell, and
+verification tooling. Authentication, business APIs, domain schemas, production
+migrations, Docker, and CI/CD are intentionally not implemented yet.
+
+## Repository layout
+
+```text
+backend/                 Maven parent + auth-service, recipe-service, interaction-service
+frontend/                React + TypeScript + Vite SPA foundation
+infrastructure/nginx/    Local Nginx API Gateway config, snippets, and smoke tests
+database/                Local PostgreSQL setup SQL; legacy migrations/ is unused and empty
+design/                  Frontend design source of truth
+docs/                    Planning, architecture decisions, and foundation notes
+scripts/verify.sh        End-to-end foundation verification
+```
+
+Service responsibilities and ports:
+
+| Service | Port | Database | Notes |
+|---|---|---|---|
+| `auth-service` | `8081` | `auth_db` | Skeleton; health endpoint only |
+| `recipe-service` | `8082` | `recipe_db` | Skeleton; health endpoint only |
+| `interaction-service` | `8083` | `interaction_db` | Skeleton; health endpoint only |
+| Nginx gateway | `8080` | — | Proxies `/api/v1/**`, serves `/healthz` |
+| Frontend (Vite) | `5173` | — | Proxies `/api` to the gateway |
+
+## Prerequisites
+
+Versions below are the local/approved foundation toolchain (see
+`docs/foundation/toolchain.md` and the pinned backend/frontend manifests).
+
+| Tool | Version | Notes |
+|---|---|---|
+| Git | any current version | Repository is already initialized |
+| Java | OpenJDK 21 (`21.0.13.1` verified) | Java 21 LTS |
+| Maven | `3.9.12` via Maven Wrapper | Use `backend/./mvnw`; global Maven is not required |
+| Node.js | `22.24.0` | Pinned by `.nvmrc`; use `nvm use` when nvm is available |
+| npm | `10.9.9` | Bundled with the pinned Node.js version |
+| PostgreSQL | `18.7` | Local server plus `psql` client |
+| Nginx | `1.28.3` (Open Source) | Run from `infrastructure/nginx/` as a normal user |
+| Python 3 + `curl` | any current version | Required by the Nginx gateway smoke tests |
+
+If `npm` is not on your `PATH`, load nvm and select the pinned Node version
+before running frontend commands:
+
+```bash
+nvm use
+node -v   # v22.24.0
+npm -v    # 10.9.9
+```
+
+## Environment configuration
+
+Copy the root example file and replace every placeholder with local values:
+
+```bash
+cp .env.example .env
+```
+
+`.env` is gitignored and must never be committed. The root `.env` defines:
+
+- `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD`
+- `AUTH_TEST_DB_URL`, `AUTH_TEST_DB_USERNAME`, `AUTH_TEST_DB_PASSWORD`
+- `RECIPE_DB_URL`, `RECIPE_DB_USERNAME`, `RECIPE_DB_PASSWORD`
+- `RECIPE_TEST_DB_URL`, `RECIPE_TEST_DB_USERNAME`, `RECIPE_TEST_DB_PASSWORD`
+- `INTERACTION_DB_URL`, `INTERACTION_DB_USERNAME`, `INTERACTION_DB_PASSWORD`
+- `INTERACTION_TEST_DB_URL`, `INTERACTION_TEST_DB_USERNAME`, `INTERACTION_TEST_DB_PASSWORD`
+
+Development URLs point at `*_db`; test URLs must point at `*_db_test`. The
+services read these variables from the process environment. To load them into
+your current shell without printing them:
+
+```bash
+set -a
+. ./.env
+set +a
+```
+
+`scripts/verify.sh` loads the root `.env` automatically and fails if it is
+missing.
+
+The frontend has its own optional `.env` (copy `frontend/.env.example`), with
+the placeholder `VITE_API_BASE_URL=/api/v1`. Vite loads variables prefixed with
+`VITE_`.
+
+## Local PostgreSQL setup
+
+The local PostgreSQL server must be running and you must be able to connect as
+a role that can create roles and databases (for example the `postgres`
+superuser). From the repository root, run `database/setup-local-postgresql.sql`
+with the three local passwords supplied **through psql stdin** — never as
+`psql -v` / `sudo` command-line arguments and never stored in a tracked file:
+
+```bash
+{
+  cat <<'SQL'
+\set auth_password 'replace-with-local-auth-password'
+\set recipe_password 'replace-with-local-recipe-password'
+\set interaction_password 'replace-with-local-interaction-password'
+SQL
+  cat database/setup-local-postgresql.sql
+} | sudo -u postgres psql -d postgres
+```
+
+If your local setup connects as a PostgreSQL superuser without `sudo`, omit
+`sudo -u postgres` and use `psql -d postgres`.
+
+The script creates (or updates) least-privilege login roles
+`recipehub_auth`, `recipehub_recipe`, and `recipehub_interaction`, plus the
+development databases `auth_db`, `recipe_db`, `interaction_db` and test
+databases `auth_db_test`, `recipe_db_test`, `interaction_db_test`. Each role
+owns only its service's databases, `PUBLIC` connect is revoked, and only the
+owning role is granted `CONNECT` on its databases.
+
+The legacy `database/migrations/` directory is empty and unused. Per-service
+Flyway migration locations are under each service's
+`src/main/resources/db/migration/` (empty in Foundation). Test-only Flyway
+fixtures live under each service's `src/test/resources/db/test-migration/`.
+
+## Backend services
+
+Load the root `.env` first (see above), then from `backend/`:
+
+```bash
+# Run all backend unit/context/health and PostgreSQL Flyway smoke tests
+./mvnw test
+
+# Start each service independently
+./mvnw -pl auth-service spring-boot:run
+./mvnw -pl recipe-service spring-boot:run
+./mvnw -pl interaction-service spring-boot:run
+```
+
+Each service binds to `127.0.0.1` on its port and exposes
+`/actuator/health` (e.g. `http://127.0.0.1:8081/actuator/health`). No business
+endpoints, authentication configuration, or domain entities are implemented in
+Foundation.
+
+## Nginx API Gateway
+
+From `infrastructure/nginx/`, validate and run Nginx as a normal user:
+
+```bash
+cd infrastructure/nginx
+nginx -t -p "$PWD/" -c nginx.conf
+nginx -p "$PWD/" -c nginx.conf
+# Stop later with:
+nginx -p "$PWD/" -c nginx.conf -s quit
+```
+
+The gateway listens on `127.0.0.1:8080` and proxies:
+
+| Path prefix | Upstream |
+|---|---|
+| `/api/v1/auth/`, `/api/v1/users/`, `/.well-known/` | `auth-service` `127.0.0.1:8081` |
+| `/api/v1/home`, `/api/v1/categories`, `/api/v1/recipes/**` | `recipe-service` `127.0.0.1:8082` |
+| `/api/v1/favorites/**` | `interaction-service` `127.0.0.1:8083` |
+
+`/healthz` is served by Nginx. `/internal/**`, `/actuator/**`, unknown paths,
+and deferred routes return a gateway 404. CORS allows the local frontend origin
+`http://localhost:5173`. Gateway-level JWT validation is not implemented in
+Foundation; see `infrastructure/nginx/README.md` for details.
+
+Gateway smoke tests (ports `8080`–`8083` must be free):
+
+```bash
+cd infrastructure/nginx
+./tests/smoke.sh
+```
+
+## Frontend
+
+Using Node.js `22.24.0` / npm `10.9.9` (see Prerequisites), from `frontend/`:
+
+```bash
+npm ci
+npm run dev      # http://localhost:5173, proxies /api to 127.0.0.1:8080
+```
+
+Checks:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+The Foundation frontend contains design tokens, self-hosted Fraunces/Inter
+fonts with OFL license notes, layout/header/footer shells, routing placeholders,
+and the not-found page. No authentication or business pages are implemented.
+
+## Verification
+
+From the repository root, with `.env` configured and local PostgreSQL prepared:
+
+```bash
+./scripts/verify.sh
+```
+
+The script loads `.env`, activates `.nvmrc` through nvm when available, and
+runs:
+
+1. Backend Maven tests (`backend/./mvnw test`), including real PostgreSQL
+   connectivity and Flyway smoke tests against `*_db_test` databases.
+2. Frontend lint, typecheck, tests, and production build.
+3. Nginx gateway smoke tests (`infrastructure/nginx/tests/smoke.sh`).
+
+Ports `8080`–`8083` must be free while the gateway tests run.

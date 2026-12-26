@@ -1,12 +1,18 @@
 -- RecipeHub local PostgreSQL foundation setup.
 -- Run as a PostgreSQL role that can create roles and databases (for example a superuser).
--- Passwords are supplied as psql variables and are never stored in this file:
+-- Passwords are supplied through psql stdin (never as command-line arguments)
+-- and are never stored in this file. From the repository root:
 --
---   psql -v ON_ERROR_STOP=1 -d postgres \
---     -v auth_password='...' \
---     -v recipe_password='...' \
---     -v interaction_password='...' \
---     -f database/setup-local-postgresql.sql
+--   {
+--     cat <<'SQL'
+--   \set auth_password 'replace-with-local-auth-password'
+--   \set recipe_password 'replace-with-local-recipe-password'
+--   \set interaction_password 'replace-with-local-interaction-password'
+--   SQL
+--     cat database/setup-local-postgresql.sql
+--   } | sudo -u postgres psql -d postgres
+--
+-- Omit `sudo -u postgres` when connecting directly as a PostgreSQL superuser.
 
 \set ON_ERROR_STOP on
 
