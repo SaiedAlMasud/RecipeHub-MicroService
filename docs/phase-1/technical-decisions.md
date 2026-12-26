@@ -176,10 +176,11 @@ Each item lists: **Decision required / Options / Recommended / Reasoning / Block
 - **Reasoning:** No provider/templates/secrets approved; adds external dependency and security surface. Plan says evaluate before implementation.
 - **Blocking:** **No — explicitly deferred; needed before those features.**
 
-### D18 — Testing databases and additional test tools
+### D18 — Testing databases and additional test tools (Approved)
 - **Decision required:** Approve test infrastructure/tools.
 - **Options:** (a) early phases use local PostgreSQL for integration/migration tests; Testcontainers when Docker approved (Phase 8); contract testing via OpenAPI checks now and Spring Cloud Contract/Pact once approved; MSW and Playwright require approval. (b) introduce Docker earlier/Testcontainers now.
 - **Recommended:** (a), explicitly approving MSW (frontend API mocking), Playwright (E2E), and one contract-testing tool when those phases arrive.
+- **Approved/recorded outcome:** Local PostgreSQL is used with a separate `*_db_test` database per service: `auth_db_test`, `recipe_db_test`, and `interaction_db_test`, each owned by and accessible only to its corresponding service's least-privilege role. Docker/Testcontainers remain deferred to Phase 8; no H2 fallback.
 - **Reasoning:** Docker is a later phase; real PostgreSQL is required (H2 not acceptable); tools improve test quality but are not in the currently approved stack.
 - **Blocking:** **Yes for foundation/Phase 2 testing setup (local PostgreSQL decision); later tools block their respective phases only.**
 
