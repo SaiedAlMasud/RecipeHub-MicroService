@@ -66,3 +66,13 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Keep Nginx runtime directory placeholders
+!infrastructure/nginx/logs/
+infrastructure/nginx/logs/*
+!infrastructure/nginx/logs/.gitkeep
+!infrastructure/nginx/temp/
+infrastructure/nginx/temp/*
+!infrastructure/nginx/temp/.gitkeep
+infrastructure/nginx/logs/nginx.pid
+infrastructure/nginx/logs/*.log
