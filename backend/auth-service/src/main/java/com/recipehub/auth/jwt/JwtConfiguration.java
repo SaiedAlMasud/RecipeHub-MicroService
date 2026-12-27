@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 @Configuration
 @EnableConfigurationProperties(AuthJwtProperties.class)
@@ -24,7 +25,7 @@ public class JwtConfiguration {
     }
 
     @Bean
-    TokenVerifier tokenVerifier(AuthJwtProperties properties, JwtKeyMaterial keyMaterial) {
-        return new TokenVerifier(properties, keyMaterial.publicKeys(), Clock.systemUTC());
+    JwtDecoder jwtDecoder(AuthJwtProperties properties, JwtKeyMaterial keyMaterial) {
+        return JwtDecoderFactory.create(properties, keyMaterial.publicKeys(), Clock.systemUTC());
     }
 }

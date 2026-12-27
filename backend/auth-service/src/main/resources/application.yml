@@ -21,6 +21,8 @@ auth:
     clock-skew: 60s
     private-key-path: ${AUTH_JWT_PRIVATE_KEY_PATH:secrets/auth/private-key.pem}
     public-jwks-path: ${AUTH_JWT_PUBLIC_JWKS_PATH:secrets/auth/public-jwks.json}
+  security:
+    allowed-origins: ${AUTH_ALLOWED_ORIGINS:http://localhost:5173}
 
 server:
   address: 127.0.0.1

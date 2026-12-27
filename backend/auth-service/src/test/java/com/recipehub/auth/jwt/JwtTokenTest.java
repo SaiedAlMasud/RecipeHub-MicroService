@@ -24,15 +24,20 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
 
-import com.recipehub.auth.jwt.JwtValidationException.Reason;
+import com.recipehub.auth.security.TokenFailureClassifier;
+import com.recipehub.auth.security.TokenFailureClassifier.Reason;
 import com.recipehub.auth.user.Role;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class JwtTokenTest {
 
@@ -76,11 +81,10 @@ class JwtTokenTest {
         assertThat(claims.getClaims().keySet())
                 .containsExactlyInAnyOrder("sub", "roles", "iss", "aud", "iat", "exp", "jti");
 
-        VerifiedAccessToken verified = new TokenVerifier(
-                properties, keyMaterial.publicKeys(), BASE_CLOCK).verify(token);
-        assertThat(verified.subject()).isEqualTo(USER_ID);
-        assertThat(verified.roles()).containsExactly(Role.ROLE_USER);
-        assertThat(verified.expiresAt()).isEqualTo(BASE.plus(properties.getAccessTokenTtl()));
+        Jwt verified = decoder(keyMaterial, BASE_CLOCK).decode(token);
+        assertThat(verified.getSubject()).isEqualTo(USER_ID.toString());
+        assertThat(verified.getClaimAsStringList("roles")).containsExactly("ROLE_USER");
+        assertThat(verified.getExpiresAt()).isEqualTo(BASE.plus(properties.getAccessTokenTtl()));
     }
 
     @Test
@@ -88,9 +92,9 @@ class JwtTokenTest {
         String token = new TokenIssuer(properties, keyMaterial, BASE_CLOCK)
                 .issue(USER_ID, List.of(Role.ROLE_ADMIN, Role.ROLE_USER));
 
-        VerifiedAccessToken verified = new TokenVerifier(
-                properties, keyMaterial.publicKeys(), BASE_CLOCK).verify(token);
-        assertThat(verified.roles()).containsExactlyInAnyOrder(Role.ROLE_USER, Role.ROLE_ADMIN);
+        Jwt verified = decoder(keyMaterial, BASE_CLOCK).decode(token);
+        assertThat(verified.getClaimAsStringList("roles"))
+                .containsExactlyInAnyOrder("ROLE_USER", "ROLE_ADMIN");
     }
 
     @Test
@@ -181,12 +185,11 @@ class JwtTokenTest {
                 .issue(USER_ID, List.of(Role.ROLE_USER));
         Instant expiresAt = BASE.plus(properties.getAccessTokenTtl());
 
-        assertThatThrownBy(() -> new TokenVerifier(
-                properties, keyMaterial.publicKeys(),
-                Clock.fixed(expiresAt.plusSeconds(61), ZoneOffset.UTC)).verify(token))
-                .isInstanceOf(JwtValidationException.class)
-                .extracting(exception -> ((JwtValidationException) exception).getReason())
-                .isEqualTo(Reason.TOKEN_EXPIRED);
+        Throwable failure = catchThrowable(() -> decoder(
+                keyMaterial, Clock.fixed(expiresAt.plusSeconds(61), ZoneOffset.UTC)).decode(token));
+
+        assertThat(failure).isInstanceOf(JwtValidationException.class);
+        assertThat(TokenFailureClassifier.classify(failure)).isEqualTo(Reason.TOKEN_EXPIRED);
     }
 
     @Test
@@ -195,10 +198,9 @@ class JwtTokenTest {
                 .issue(USER_ID, List.of(Role.ROLE_USER));
         Instant expiresAt = BASE.plus(properties.getAccessTokenTtl());
 
-        VerifiedAccessToken verified = new TokenVerifier(
-                properties, keyMaterial.publicKeys(),
-                Clock.fixed(expiresAt.plusSeconds(60), ZoneOffset.UTC)).verify(token);
-        assertThat(verified.subject()).isEqualTo(USER_ID);
+        Jwt verified = decoder(keyMaterial, Clock.fixed(expiresAt.plusSeconds(60), ZoneOffset.UTC))
+                .decode(token);
+        assertThat(verified.getSubject()).isEqualTo(USER_ID.toString());
     }
 
     @Test
@@ -216,9 +218,8 @@ class JwtTokenTest {
                 .notBeforeTime(Date.from(BASE.plusSeconds(60)))
                 .build(), keyMaterial);
 
-        VerifiedAccessToken verified = new TokenVerifier(
-                properties, keyMaterial.publicKeys(), BASE_CLOCK).verify(token);
-        assertThat(verified.subject()).isEqualTo(USER_ID);
+        Jwt verified = decoder(keyMaterial, BASE_CLOCK).decode(token);
+        assertThat(verified.getSubject()).isEqualTo(USER_ID.toString());
     }
 
     @Test
@@ -284,19 +285,17 @@ class JwtTokenTest {
                 .issue(USER_ID, List.of(Role.ROLE_USER));
         String oldToken = new TokenIssuer(properties, oldMaterial, BASE_CLOCK)
                 .issue(USER_ID, List.of(Role.ROLE_USER));
-        TokenVerifier verifier = new TokenVerifier(properties, loaded.publicKeys(), BASE_CLOCK);
-        assertThat(verifier.verify(newToken).subject()).isEqualTo(USER_ID);
-        assertThat(verifier.verify(oldToken).subject()).isEqualTo(USER_ID);
+        JwtDecoder verifier = decoder(loaded.publicKeys(), BASE_CLOCK);
+        assertThat(verifier.decode(newToken).getSubject()).isEqualTo(USER_ID.toString());
+        assertThat(verifier.decode(oldToken).getSubject()).isEqualTo(USER_ID.toString());
 
         writePublicJwks(jwksPath, newMaterial);
         JwtKeyMaterial afterRemoval = JwtKeyLoader.loadSigningMaterial(privateKeyPath, jwksPath);
-        TokenVerifier afterRemovalVerifier = new TokenVerifier(
-                properties, afterRemoval.publicKeys(), BASE_CLOCK);
-        assertThat(afterRemovalVerifier.verify(newToken).subject()).isEqualTo(USER_ID);
-        assertThatThrownBy(() -> afterRemovalVerifier.verify(oldToken))
-                .isInstanceOf(JwtValidationException.class)
-                .extracting(exception -> ((JwtValidationException) exception).getReason())
-                .isEqualTo(Reason.INVALID_TOKEN);
+        JwtDecoder afterRemovalVerifier = decoder(afterRemoval.publicKeys(), BASE_CLOCK);
+        assertThat(afterRemovalVerifier.decode(newToken).getSubject()).isEqualTo(USER_ID.toString());
+        Throwable failure = catchThrowable(() -> afterRemovalVerifier.decode(oldToken));
+        assertThat(failure).isInstanceOf(JwtException.class);
+        assertThat(TokenFailureClassifier.classify(failure)).isEqualTo(Reason.INVALID_TOKEN);
     }
 
     private static JWTClaimsSet.Builder validClaims(Instant issuedAt) {
@@ -321,10 +320,18 @@ class JwtTokenTest {
     }
 
     private static void assertInvalid(String token, JwtKeyMaterial material, Clock clock) {
-        assertThatThrownBy(() -> new TokenVerifier(properties, material.publicKeys(), clock).verify(token))
-                .isInstanceOf(JwtValidationException.class)
-                .extracting(exception -> ((JwtValidationException) exception).getReason())
-                .isEqualTo(Reason.INVALID_TOKEN);
+        JwtDecoder decoder = decoder(material, clock);
+        Throwable failure = catchThrowable(() -> decoder.decode(token));
+        assertThat(failure).isInstanceOf(JwtException.class);
+        assertThat(TokenFailureClassifier.classify(failure)).isEqualTo(Reason.INVALID_TOKEN);
+    }
+
+    private static JwtDecoder decoder(JwtKeyMaterial material, Clock clock) {
+        return decoder(material.publicKeys(), clock);
+    }
+
+    private static JwtDecoder decoder(JwtKeySet publicKeys, Clock clock) {
+        return JwtDecoderFactory.create(properties, publicKeys, clock);
     }
 
     private static JwtKeyMaterial generateMaterial() throws Exception {

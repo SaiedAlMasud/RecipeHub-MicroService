@@ -170,6 +170,10 @@ preserving previous public keys in the JWKS during the transition; remove
 retired public keys from the JWKS after the access-token lifetime and clock
 skew have elapsed. `.env.example` lists the path variables only.
 
+State-changing `auth-service` requests require an exact allowed `Origin`. The
+default local allowed origin is `http://localhost:5173`; override it with
+`AUTH_ALLOWED_ORIGINS` (comma-separated) when the frontend origin differs.
+
 ## Nginx API Gateway
 
 From `infrastructure/nginx/`, validate and run Nginx as a normal user:

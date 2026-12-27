@@ -10,7 +10,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 
+import com.recipehub.auth.jwt.TokenIssuer;
+import com.recipehub.auth.user.Role;
+
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -34,6 +38,9 @@ class GlobalExceptionHandlingTests {
 
     @Value("${local.server.port}")
     private int port;
+
+    @Autowired
+    private TokenIssuer tokenIssuer;
 
     @Test
     void unexpectedErrorsReturnSafeEnvelopeWithoutInternalDetails() throws Exception {
@@ -195,7 +202,11 @@ class GlobalExceptionHandlingTests {
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + path));
+        return HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + port + path))
+                .header("Authorization", "Bearer " + tokenIssuer.issue(
+                        UUID.randomUUID(), java.util.List.of(Role.ROLE_USER)))
+                .header("Origin", "http://localhost:5173");
     }
 
     private HttpResponse<String> send(HttpRequest.Builder builder) throws Exception {

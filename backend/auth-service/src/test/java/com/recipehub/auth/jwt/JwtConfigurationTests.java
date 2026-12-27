@@ -19,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -39,7 +40,7 @@ class JwtConfigurationTests {
 
         try (AnnotationConfigApplicationContext context = contextWithPaths(privateKeyPath, jwksPath)) {
             assertThat(context.getBean(TokenIssuer.class)).isNotNull();
-            assertThat(context.getBean(TokenVerifier.class)).isNotNull();
+            assertThat(context.getBean(JwtDecoder.class)).isNotNull();
             assertThat(context.getBean(JwtKeyMaterial.class).currentKeyId())
                     .isEqualTo(publicKey.getKeyID());
         }

@@ -67,3 +67,7 @@
 ## Spring Security baseline
 
 Spring Boot 4.2.1 pins Spring Security 7.2.1. APIs and defaults in the plan were checked against the official Spring Security 7.2.1 reference and Javadoc. In particular, `JwtTimestampValidator` allows an empty `exp` by default since 7.0, so the plan requires an explicit non-empty-expiry validator; the default JWT authority converter is scope-based, so `roles` needs an explicit converter; and the approved static-header CSRF guard is custom rather than the built-in token mechanism.
+
+### Single token-validation path
+
+**Approved implementation constraint:** Access-token validation uses one path based on Spring Security's `NimbusJwtDecoder` with explicit validators over the configured local public key set. The earlier custom `TokenVerifier` is replaced rather than retained as a parallel verifier. The decoder still rejects a missing `exp` explicitly, and the API error mapping keeps `TOKEN_EXPIRED` distinct from `INVALID_TOKEN`; `TOKEN_EXPIRED` is emitted only for expiry validation failures, while all other token failures map to `INVALID_TOKEN`.

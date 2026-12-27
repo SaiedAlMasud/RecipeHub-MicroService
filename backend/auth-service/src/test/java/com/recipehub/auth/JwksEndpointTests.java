@@ -11,7 +11,6 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.recipehub.auth.jwt.JwtKeyMaterial;
 import com.recipehub.auth.jwt.TokenIssuer;
-import com.recipehub.auth.jwt.TokenVerifier;
 import com.recipehub.auth.user.Role;
 
 import org.junit.jupiter.api.Test;
@@ -19,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,7 +38,7 @@ class JwksEndpointTests {
     private TokenIssuer tokenIssuer;
 
     @Autowired
-    private TokenVerifier tokenVerifier;
+    private JwtDecoder jwtDecoder;
 
     @Test
     void jwksEndpointExposesOnlyPublicCurrentKey() throws Exception {
@@ -80,8 +80,8 @@ class JwksEndpointTests {
         UUID userId = UUID.randomUUID();
         String token = tokenIssuer.issue(userId, List.of(Role.ROLE_USER));
 
-        var verified = tokenVerifier.verify(token);
-        assertThat(verified.subject()).isEqualTo(userId);
-        assertThat(verified.roles()).containsExactly(Role.ROLE_USER);
+        var verified = jwtDecoder.decode(token);
+        assertThat(verified.getSubject()).isEqualTo(userId.toString());
+        assertThat(verified.getClaimAsStringList("roles")).containsExactly(Role.ROLE_USER.name());
     }
 }
