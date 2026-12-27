@@ -147,8 +147,28 @@ Load the root `.env` first (see above), then from `backend/`:
 
 Each service binds to `127.0.0.1` on its port and exposes
 `/actuator/health` (e.g. `http://127.0.0.1:8081/actuator/health`). No business
-endpoints, authentication configuration, or domain entities are implemented in
-Foundation.
+endpoints are implemented in Foundation.
+
+### Auth-service JWT keys for local development
+
+`auth-service` loads a current RSA private key and a public-only JWKS from
+absolute paths outside tracked source. Automated tests generate ephemeral keys
+and do not need these files. For local `auth-service` startup, generate
+gitignored development keys from the repository root:
+
+```bash
+./scripts/generate-auth-keys.sh
+export AUTH_JWT_PRIVATE_KEY_PATH="$PWD/secrets/auth/private-key.pem"
+export AUTH_JWT_PUBLIC_JWKS_PATH="$PWD/secrets/auth/public-jwks.json"
+```
+
+The script never prints private key material. `secrets/auth/` is ignored by
+git and must not be committed. The `AUTH_JWT_PRIVATE_KEY_PATH` and
+`AUTH_JWT_PUBLIC_JWKS_PATH` values must be absolute paths; the script prints
+absolute paths you can use. Use `--rotate` to generate a new signing key while
+preserving previous public keys in the JWKS during the transition; remove
+retired public keys from the JWKS after the access-token lifetime and clock
+skew have elapsed. `.env.example` lists the path variables only.
 
 ## Nginx API Gateway
 
