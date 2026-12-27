@@ -95,17 +95,21 @@ the placeholder `VITE_API_BASE_URL=/api/v1`. Vite loads variables prefixed with
 
 The local PostgreSQL server must be running and you must be able to connect as
 a role that can create roles and databases (for example the `postgres`
-superuser). From the repository root, run `database/setup-local-postgresql.sql`
-with the three local passwords supplied **through psql stdin** — never as
-`psql -v` / `sudo` command-line arguments and never stored in a tracked file:
+superuser). From the repository root, load `.env` and run
+`database/setup-local-postgresql.sql` with the passwords piped through `psql`
+stdin via `printf` from those environment variables — never typed literals,
+never as `psql -v` / `sudo` command-line arguments, and never stored in a
+tracked file:
 
 ```bash
+set -a
+. ./.env
+set +a
+
 {
-  cat <<'SQL'
-\set auth_password 'replace-with-local-auth-password'
-\set recipe_password 'replace-with-local-recipe-password'
-\set interaction_password 'replace-with-local-interaction-password'
-SQL
+  printf "\\set auth_password '%s'\n" "$AUTH_DB_PASSWORD"
+  printf "\\set recipe_password '%s'\n" "$RECIPE_DB_PASSWORD"
+  printf "\\set interaction_password '%s'\n" "$INTERACTION_DB_PASSWORD"
   cat database/setup-local-postgresql.sql
 } | sudo -u postgres psql -d postgres
 ```
@@ -118,7 +122,9 @@ The script creates (or updates) least-privilege login roles
 development databases `auth_db`, `recipe_db`, `interaction_db` and test
 databases `auth_db_test`, `recipe_db_test`, `interaction_db_test`. Each role
 owns only its service's databases, `PUBLIC` connect is revoked, and only the
-owning role is granted `CONNECT` on its databases.
+owning role is granted `CONNECT` on its databases. The `*_db_test` databases
+keep the smoke-test tables isolated from development data. See
+`database/documentation/local-postgresql.md` for the full setup guide.
 
 The legacy `database/migrations/` directory is empty and unused. Per-service
 Flyway migration locations are under each service's

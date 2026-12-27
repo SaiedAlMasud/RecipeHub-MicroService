@@ -40,8 +40,8 @@
   selected.
 - **`JAVA_HOME` is unset:** Java 21 is on `PATH` (`/usr/lib/jvm/java-21-openjdk-amd64/bin/java`), and
   Maven detects it, but the `JAVA_HOME` environment variable is not configured.
-- **Spring Boot 4.2.1** is the approved backend framework version; it is not an installed system tool
-  and will be pinned in the Maven build in a later foundation step.
+- **Spring Boot 4.2.1** is the approved backend framework version and is pinned as
+  the parent in `backend/pom.xml` (inherited by all three service modules).
 
 ## Node version pin
 

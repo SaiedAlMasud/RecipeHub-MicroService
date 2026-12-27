@@ -116,7 +116,7 @@ RecipeHub/
 │   ├── phase-1-review.md              # existing, unchanged
 │   ├── foundation/
 │   │   ├── phase-plan.md              # this plan (after approval)
-│   │   ├── versions.md                # verified pinned versions and compatibility notes
+│   │   ├── toolchain.md               # verified pinned versions and compatibility notes
 │   │   └── foundation-report.md       # completion report (after implementation)
 │   ├── architecture/
 │   │   └── adr-0001-nginx-gateway.md  # D1 gateway and JWT investigation
@@ -280,11 +280,11 @@ Verification matrix and provisional baseline:
 Pinning strategy:
 - Maven: Spring Boot parent/BOM plus explicit pinned versions for non-managed dependencies; commit Maven Wrapper.
 - Frontend: exact versions in `package.json` and committed `package-lock.json`.
-- Record exact versions and verification notes in `docs/foundation/versions.md`.
+- Record exact versions and verification notes in `docs/foundation/toolchain.md`.
 - Do not add Spring Cloud Gateway, MSW, Playwright, Pact, Spring Cloud Contract, Docker, or other unapproved tools.
 
 Expected files:
-- `docs/foundation/versions.md`
+- `docs/foundation/toolchain.md`
 - Backend wrapper files created in Step 3
 - Frontend lockfile created in Step 6
 
@@ -367,7 +367,7 @@ Expected files:
 - Three `*/pom.xml`
 - Three application classes, config classes, exception-handler scaffold, `application.yml`, test classes
 - Per-service `.env.example` (or root documented environment template if approved; no secrets)
-- `docs/foundation/versions.md` updated with backend versions
+- `docs/foundation/toolchain.md` updated with backend versions
 
 ---
 
@@ -590,7 +590,7 @@ Repository checks:
 
 Documentation changes:
 - `README.md`: project overview, prerequisites, pinned versions, repository structure, service responsibilities, local setup (PostgreSQL roles/databases, backend services, Nginx, frontend), environment variables (names/placeholders only), build/test commands.
-- `docs/foundation/versions.md`: exact versions and compatibility verification.
+- `docs/foundation/toolchain.md`: exact versions and compatibility verification.
 - `docs/architecture/adr-0001-nginx-gateway.md`: D1 decision, gateway design, JWT investigation, `/internal/**` protection, open auth-phase decision.
 - `database/documentation/local-postgresql.md`: local database/role setup and test database commands.
 - `infrastructure/nginx/README.md`: local Nginx run/config/test instructions and routing table.
@@ -625,7 +625,7 @@ Commit:
 3. Pin exact versions:
    - Backend: Maven parent/BOM + explicit versions; Maven Wrapper.
    - Frontend: exact `package.json` versions + committed lockfile.
-4. Record rationale and any compatibility caveats in `docs/foundation/versions.md`.
+4. Record rationale and any compatibility caveats in `docs/foundation/toolchain.md`.
 5. Do not add Spring Cloud Gateway or Spring Cloud dependencies.
 6. Do not introduce MSW, Playwright, contract-testing tools, Docker/Testcontainers, or other unapproved dependencies.
 
@@ -724,7 +724,7 @@ Verification rules:
 Foundation is complete only when all applicable items are true:
 
 - [ ] `.gitignore` excludes secrets, dependencies, build artifacts, local DB artifacts; no secrets tracked.
-- [ ] Exact compatible versions verified and pinned; recorded in `docs/foundation/versions.md`.
+- [ ] Exact compatible versions verified and pinned; recorded in `docs/foundation/toolchain.md`.
 - [ ] Maven Wrapper works; backend parent and three services build independently.
 - [ ] Each service starts, exposes `/actuator/health`, serves OpenAPI docs, and has controlled error handling.
 - [ ] Local PostgreSQL roles/databases exist per documented setup; each service connects only to its own database.
@@ -784,7 +784,7 @@ Please review and approve/confirm:
 
 - [ ] Approve this Foundation execution plan and the sequence in §4.
 - [ ] Approve D1 application: Nginx gateway config under `infrastructure/nginx/`, no Spring Cloud Gateway/Java gateway module.
-- [ ] Approve D2 approach: verify and pin exact compatible versions at implementation start; record in `docs/foundation/versions.md`.
+- [ ] Approve D2 approach: verify and pin exact compatible versions at implementation start; record in `docs/foundation/toolchain.md`.
 - [ ] Confirm local toolchain installation (Maven, npm, Nginx) and PostgreSQL 18.7 compatibility verification (or install a supported major if needed).
 - [ ] Confirm self-hosted Fraunces/Inter OFL fonts in Foundation (D13 not in earlier approved record; requested in this plan task).
 - [ ] Confirm D12 derived state patterns may be created in Foundation (loading/error/empty/not-found/error boundary).

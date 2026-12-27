@@ -1,5 +1,7 @@
 # RecipeHub — Phase 0: Requirements and Architecture Review
 
+> **Historical snapshot:** This Phase 0 document records the design state at its original date and is not maintained as implementation progresses. Later Foundation decisions, tool versions, and code/config supersede outdated details here; see `README.md`, `docs/foundation/toolchain.md`, and the repository.
+
 **Document status:** Draft for approval (Phase 0 deliverable)
 **Date:** 2026-12-26
 **Scope:** Read-only review of `AGENTS.md`, `plan.md`, `design/RecipeHub redesign.html`, and the current repository state.

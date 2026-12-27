@@ -1,5 +1,7 @@
 # RecipeHub — Phase 1: Frontend Technical Design
 
+> **Historical snapshot:** This Phase 1 document records the design state at its original date and is not maintained as implementation progresses. Later Foundation decisions, tool versions, and code/config supersede outdated details here; see `README.md`, `docs/foundation/toolchain.md`, and the repository.
+
 **Status:** Phase 1 design deliverable — awaiting approval
 **Date:** 2026-12-26
 **Scope:** Architecture/design only. No React project, components, dependencies, or code were created.

@@ -1,14 +1,17 @@
 -- RecipeHub local PostgreSQL foundation setup.
 -- Run as a PostgreSQL role that can create roles and databases (for example a superuser).
--- Passwords are supplied through psql stdin (never as command-line arguments)
--- and are never stored in this file. From the repository root:
+-- Passwords are supplied from environment variables loaded from the ignored
+-- .env file and piped through psql stdin (never as typed literals or
+-- command-line arguments), and are never stored in this file. From the
+-- repository root:
 --
+--   set -a
+--   . ./.env
+--   set +a
 --   {
---     cat <<'SQL'
---   \set auth_password 'replace-with-local-auth-password'
---   \set recipe_password 'replace-with-local-recipe-password'
---   \set interaction_password 'replace-with-local-interaction-password'
---   SQL
+--     printf "\\set auth_password '%s'\n" "$AUTH_DB_PASSWORD"
+--     printf "\\set recipe_password '%s'\n" "$RECIPE_DB_PASSWORD"
+--     printf "\\set interaction_password '%s'\n" "$INTERACTION_DB_PASSWORD"
 --     cat database/setup-local-postgresql.sql
 --   } | sudo -u postgres psql -d postgres
 --
@@ -43,6 +46,8 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'interaction_db')\ge
 ALTER DATABASE interaction_db OWNER TO recipehub_interaction;
 
 -- Test databases used by the local PostgreSQL integration/Flyway smoke tests.
+-- These dedicated test databases keep the smoke-test tables isolated from the
+-- development databases.
 SELECT 'CREATE DATABASE auth_db_test OWNER recipehub_auth'
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'auth_db_test')\gexec
 ALTER DATABASE auth_db_test OWNER TO recipehub_auth;

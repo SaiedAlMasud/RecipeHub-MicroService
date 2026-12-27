@@ -1,5 +1,7 @@
 # RecipeHub — Phase 1 Review: Technical Design and Implementation Readiness
 
+> **Historical snapshot:** This Phase 1 document records the design state at its original date and is not maintained as implementation progresses. Later Foundation decisions, tool versions, and code/config supersede outdated details here; see `README.md`, `docs/foundation/toolchain.md`, and the repository.
+
 **Document status:** Phase 1 summary for approval
 **Date:** 2026-12-26
 **Scope:** Documentation and technical planning only. No application code, projects, dependencies, databases, schemas, migrations, Docker/CI files, or design changes were made.
