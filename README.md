@@ -205,6 +205,17 @@ The Foundation frontend contains design tokens, self-hosted Fraunces/Inter
 fonts with OFL license notes, layout/header/footer shells, routing placeholders,
 and the not-found page. No authentication or business pages are implemented.
 
+### Formatting convention
+
+Formatting is configured in `.editorconfig` at the repository root and requires
+no formatter dependency:
+
+- UTF-8, LF line endings, final newline, and no trailing whitespace (except
+  Markdown, where trailing spaces can be meaningful).
+- 2-space indentation for JS/TS, JSON, CSS, HTML, YAML, and Markdown.
+- 4-space indentation for Java and XML.
+- ESLint (`npm run lint`) is the automated lint check for the frontend.
+
 ## Verification
 
 From the repository root, with `.env` configured and local PostgreSQL prepared:

@@ -1,6 +1,6 @@
 # RecipeHub — Phase 1: System Architecture Design
 
-> **Historical snapshot:** This Phase 1 document records the design state at its original date and is not maintained as implementation progresses. Later Foundation decisions, tool versions, and code/config supersede outdated details here; see `README.md`, `docs/foundation/toolchain.md`, and the repository.
+> **Historical snapshot:** This Phase 1 document records the design state at its original date; its content was later updated during Foundation and it is not maintained as implementation progresses. Later Foundation decisions, tool versions, and code/config supersede outdated details here; see `README.md`, `docs/foundation/toolchain.md`, and the repository.
 
 **Status:** Phase 1 design deliverable — awaiting approval
 **Date:** 2026-12-26
