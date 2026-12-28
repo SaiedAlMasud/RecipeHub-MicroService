@@ -126,7 +126,7 @@ Implement section 2.2 transactionally. Rotation and revocation must be committed
 
 **Files:** logout endpoints/services and tests.
 
-Logout implements section 2.2. `logout-all` requires bearer auth and revokes every family for `sub` only.
+Logout implements section 2.2. `logout-all` requires bearer auth and revokes every family for `sub` only. When the refresh cookie is sent with `logout-all`, it requires `X-CSRF-Header: 1` per section 2.1.
 
 **Tests:** missing/invalid/current/old logout cookies; repeated logout; cookie clearing; logout never revokes a family merely because a predecessor was presented; CSRF/Origin failure changes nothing and clears no cookie; logout-all affects only that user; access tokens retain their documented residual lifetime.
 
@@ -176,7 +176,7 @@ GET/PATCH resolve identity only from `jwt.sub`; no target-user ID exists. Distin
 
 **Files:** typed API client/error normalizer, in-memory auth state, refresh coordinator, route guards, and tests.
 
-Store the access token only in memory. Send credentials only to auth-service endpoints and send the CSRF header only on refresh/logout. Perform one silent refresh at startup, single-flight within the tab, retry an original request once, never retry refresh automatically except the one approved 409 conflict retry, and clear state on terminal 401. On password change, clear auth state and navigate to login. Preserve only validated internal return paths.
+Store the access token only in memory. Send credentials only to auth-service endpoints and send the CSRF header on refresh/logout and on `logout-all` whenever the refresh cookie is sent (bearer-only `logout-all` needs no CSRF header). Perform one silent refresh at startup, single-flight within the tab, retry an original request once, never retry refresh automatically except the one approved 409 conflict retry, and clear state on terminal 401. On password change, clear auth state and navigate to login. Preserve only validated internal return paths.
 
 **Tests:** no tokens in storage, URLs, or logs; bearer/credentials/header scoping; startup failure remains silent; single-flight; retry once; no loops; conflict retry once; 401 versus 403 handling; guards; safe return paths; password change sign-out.
 

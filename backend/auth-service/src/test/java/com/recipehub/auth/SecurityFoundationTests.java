@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,6 +51,9 @@ class SecurityFoundationTests {
 
     @Autowired
     private SecurityTestController fixture;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void missingTokenReturnsCanonicalAuthenticationRequiredEnvelope() throws Exception {
@@ -316,7 +320,10 @@ class SecurityFoundationTests {
     @Test
     void loginAndRegistrationRequireJsonAndOriginButNotCsrfHeader() throws Exception {
         int loginBefore = fixture.loginCount();
-        int registerBefore = fixture.registerCount();
+        String registerEmail = "guard-" + UUID.randomUUID() + "@example.com";
+        String registerBody = """
+                {"displayName":"Guard Test","email":"%s","password":"correct horse battery"}
+                """.formatted(registerEmail);
 
         HttpResponse<String> nonJsonLogin = send(request("/api/v1/auth/login")
                 .header("Origin", ALLOWED_ORIGIN)
@@ -329,14 +336,23 @@ class SecurityFoundationTests {
         HttpResponse<String> missingContentTypeRegister = send(request("/api/v1/auth/register")
                 .header("Origin", ALLOWED_ORIGIN)
                 .header("Cookie", "recipehub_refresh=current")
-                .POST(HttpRequest.BodyPublishers.ofString("{}")));
+                .POST(HttpRequest.BodyPublishers.ofString(registerBody)));
         assertEnvelope(missingContentTypeRegister, 415, "UNSUPPORTED_MEDIA_TYPE");
-        assertThat(fixture.registerCount()).isEqualTo(registerBefore);
+        assertThat(missingContentTypeRegister.headers().firstValue("Set-Cookie")).isEmpty();
+        assertThat(userCount(registerEmail)).isZero();
 
-        HttpResponse<String> missingOrigin = send(request("/api/v1/auth/login")
+        HttpResponse<String> missingOrigin = send(request("/api/v1/auth/register")
+                .header("Cookie", "recipehub_refresh=current")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(registerBody)));
+        assertEnvelope(missingOrigin, 403, "CSRF_ORIGIN_INVALID");
+        assertThat(missingOrigin.headers().firstValue("Set-Cookie")).isEmpty();
+        assertThat(userCount(registerEmail)).isZero();
+
+        HttpResponse<String> missingOriginLogin = send(request("/api/v1/auth/login")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString("{}")));
-        assertEnvelope(missingOrigin, 403, "CSRF_ORIGIN_INVALID");
+        assertEnvelope(missingOriginLogin, 403, "CSRF_ORIGIN_INVALID");
         assertThat(fixture.loginCount()).isEqualTo(loginBefore);
 
         HttpResponse<String> validLogin = send(request("/api/v1/auth/login")
@@ -351,9 +367,16 @@ class SecurityFoundationTests {
                 .header("Origin", ALLOWED_ORIGIN)
                 .header("Cookie", "recipehub_refresh=current")
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{}")));
-        assertThat(validRegister.statusCode()).isEqualTo(200);
-        assertThat(fixture.registerCount()).isEqualTo(registerBefore + 1);
+                .POST(HttpRequest.BodyPublishers.ofString(registerBody)));
+        assertThat(validRegister.statusCode()).isEqualTo(201);
+        assertThat(validRegister.headers().firstValue("Set-Cookie")).isPresent();
+        assertThat(userCount(registerEmail)).isEqualTo(1);
+    }
+
+    private int userCount(String email) {
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM users WHERE email = ?", Integer.class, email);
+        return count == null ? 0 : count;
     }
 
     private HttpRequest.Builder refreshRequest(String csrfHeader, Boolean forgedHeader) {

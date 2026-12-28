@@ -26,7 +26,6 @@ public class SecurityTestController {
     private final AtomicInteger logoutCount = new AtomicInteger();
     private final AtomicInteger mutateCount = new AtomicInteger();
     private final AtomicInteger loginCount = new AtomicInteger();
-    private final AtomicInteger registerCount = new AtomicInteger();
 
     public SecurityTestController(SecurityTestService securityTestService) {
         this.securityTestService = securityTestService;
@@ -82,11 +81,6 @@ public class SecurityTestController {
         return ResponseEntity.ok().build();
     }
 
-    @PostMapping("/api/v1/auth/register")
-    Map<String, Object> register() {
-        return Map.of("count", registerCount.incrementAndGet());
-    }
-
     @PostMapping("/api/v1/auth/login")
     Map<String, Object> login() {
         return Map.of("count", loginCount.incrementAndGet());
@@ -102,10 +96,6 @@ public class SecurityTestController {
 
     public int mutateCount() {
         return mutateCount.get();
-    }
-
-    public int registerCount() {
-        return registerCount.get();
     }
 
     public int loginCount() {

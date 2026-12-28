@@ -6,6 +6,8 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
+import com.recipehub.auth.registration.DuplicateEmailException;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
@@ -55,6 +57,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         return error(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Authentication required",
                 List.of(), headers, request);
+    }
+
+    @ExceptionHandler(DuplicateEmailException.class)
+    ResponseEntity<Object> handleDuplicateEmail(DuplicateEmailException exception, WebRequest request) {
+        return error(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email already exists",
+                List.of(), new HttpHeaders(), request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -208,6 +216,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers,
             HttpStatusCode status,
             WebRequest request) {
+        Throwable current = exception;
+        while (current != null) {
+            if (current instanceof tools.jackson.databind.exc.UnrecognizedPropertyException unrecognized) {
+                String field = unrecognized.getPropertyName();
+                List<ApiErrorDetail> details = List.of(new ApiErrorDetail(
+                        field == null || field.isBlank() ? "request" : field,
+                        "is not allowed"));
+                return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED",
+                        "Request validation failed", details, headers, request);
+            }
+            current = current.getCause();
+        }
         return error(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Malformed request body",
                 List.of(), headers, request);
     }

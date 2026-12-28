@@ -9,6 +9,9 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -23,6 +26,10 @@ auth:
     public-jwks-path: ${AUTH_JWT_PUBLIC_JWKS_PATH:secrets/auth/public-jwks.json}
   security:
     allowed-origins: ${AUTH_ALLOWED_ORIGINS:http://localhost:5173}
+  refresh:
+    token-ttl: 7d
+    family-ttl: 30d
+    cookie-secure: ${AUTH_REFRESH_COOKIE_SECURE:true}
 
 server:
   address: 127.0.0.1
