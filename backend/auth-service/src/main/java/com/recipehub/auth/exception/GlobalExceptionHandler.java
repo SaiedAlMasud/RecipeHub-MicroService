@@ -6,6 +6,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
+import com.recipehub.auth.login.InvalidCredentialsException;
 import com.recipehub.auth.registration.DuplicateEmailException;
 
 import org.slf4j.Logger;
@@ -62,6 +63,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DuplicateEmailException.class)
     ResponseEntity<Object> handleDuplicateEmail(DuplicateEmailException exception, WebRequest request) {
         return error(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email already exists",
+                List.of(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    ResponseEntity<Object> handleInvalidCredentials(
+            InvalidCredentialsException exception, WebRequest request) {
+        return error(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password",
                 List.of(), new HttpHeaders(), request);
     }
 

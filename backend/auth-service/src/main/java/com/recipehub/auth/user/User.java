@@ -88,4 +88,14 @@ public class User {
     public Instant getUpdatedAt() {
         return updatedAt;
     }
+
+    public void markLoggedIn(Instant loginAt) {
+        this.lastLoginAt = loginAt;
+        this.updatedAt = loginAt;
+    }
+
+    public void updatePasswordHash(String passwordHash, Instant updatedAt) {
+        this.passwordHash = passwordHash;
+        this.updatedAt = updatedAt;
+    }
 }

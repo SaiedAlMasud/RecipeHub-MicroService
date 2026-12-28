@@ -319,49 +319,14 @@ class SecurityFoundationTests {
 
     @Test
     void loginAndRegistrationRequireJsonAndOriginButNotCsrfHeader() throws Exception {
-        int loginBefore = fixture.loginCount();
         String registerEmail = "guard-" + UUID.randomUUID() + "@example.com";
+        String password = "correct horse battery";
         String registerBody = """
-                {"displayName":"Guard Test","email":"%s","password":"correct horse battery"}
-                """.formatted(registerEmail);
-
-        HttpResponse<String> nonJsonLogin = send(request("/api/v1/auth/login")
-                .header("Origin", ALLOWED_ORIGIN)
-                .header("Cookie", "recipehub_refresh=current")
-                .header("Content-Type", "text/plain")
-                .POST(HttpRequest.BodyPublishers.ofString("email=a")));
-        assertEnvelope(nonJsonLogin, 415, "UNSUPPORTED_MEDIA_TYPE");
-        assertThat(fixture.loginCount()).isEqualTo(loginBefore);
-
-        HttpResponse<String> missingContentTypeRegister = send(request("/api/v1/auth/register")
-                .header("Origin", ALLOWED_ORIGIN)
-                .header("Cookie", "recipehub_refresh=current")
-                .POST(HttpRequest.BodyPublishers.ofString(registerBody)));
-        assertEnvelope(missingContentTypeRegister, 415, "UNSUPPORTED_MEDIA_TYPE");
-        assertThat(missingContentTypeRegister.headers().firstValue("Set-Cookie")).isEmpty();
-        assertThat(userCount(registerEmail)).isZero();
-
-        HttpResponse<String> missingOrigin = send(request("/api/v1/auth/register")
-                .header("Cookie", "recipehub_refresh=current")
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(registerBody)));
-        assertEnvelope(missingOrigin, 403, "CSRF_ORIGIN_INVALID");
-        assertThat(missingOrigin.headers().firstValue("Set-Cookie")).isEmpty();
-        assertThat(userCount(registerEmail)).isZero();
-
-        HttpResponse<String> missingOriginLogin = send(request("/api/v1/auth/login")
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{}")));
-        assertEnvelope(missingOriginLogin, 403, "CSRF_ORIGIN_INVALID");
-        assertThat(fixture.loginCount()).isEqualTo(loginBefore);
-
-        HttpResponse<String> validLogin = send(request("/api/v1/auth/login")
-                .header("Origin", ALLOWED_ORIGIN)
-                .header("Cookie", "recipehub_refresh=current")
-                .header("Content-Type", "application/json;charset=UTF-8")
-                .POST(HttpRequest.BodyPublishers.ofString("{}")));
-        assertThat(validLogin.statusCode()).isEqualTo(200);
-        assertThat(fixture.loginCount()).isEqualTo(loginBefore + 1);
+                {"displayName":"Guard Test","email":"%s","password":"%s"}
+                """.formatted(registerEmail, password);
+        String loginBody = """
+                {"email":"%s","password":"%s"}
+                """.formatted(registerEmail, password);
 
         HttpResponse<String> validRegister = send(request("/api/v1/auth/register")
                 .header("Origin", ALLOWED_ORIGIN)
@@ -371,12 +336,57 @@ class SecurityFoundationTests {
         assertThat(validRegister.statusCode()).isEqualTo(201);
         assertThat(validRegister.headers().firstValue("Set-Cookie")).isPresent();
         assertThat(userCount(registerEmail)).isEqualTo(1);
+
+        HttpResponse<String> nonJsonLogin = send(request("/api/v1/auth/login")
+                .header("Origin", ALLOWED_ORIGIN)
+                .header("Cookie", "recipehub_refresh=current")
+                .header("Content-Type", "text/plain")
+                .POST(HttpRequest.BodyPublishers.ofString("email=a")));
+        assertEnvelope(nonJsonLogin, 415, "UNSUPPORTED_MEDIA_TYPE");
+        assertThat(lastLoginAt(registerEmail)).isNull();
+
+        HttpResponse<String> missingContentTypeRegister = send(request("/api/v1/auth/register")
+                .header("Origin", ALLOWED_ORIGIN)
+                .header("Cookie", "recipehub_refresh=current")
+                .POST(HttpRequest.BodyPublishers.ofString(registerBody)));
+        assertEnvelope(missingContentTypeRegister, 415, "UNSUPPORTED_MEDIA_TYPE");
+        assertThat(missingContentTypeRegister.headers().firstValue("Set-Cookie")).isEmpty();
+
+        HttpResponse<String> missingOrigin = send(request("/api/v1/auth/register")
+                .header("Cookie", "recipehub_refresh=current")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"displayName":"Missing Origin","email":"%s","password":"%s"}
+                        """.formatted("missing-origin-" + UUID.randomUUID() + "@example.com", password))));
+        assertEnvelope(missingOrigin, 403, "CSRF_ORIGIN_INVALID");
+        assertThat(missingOrigin.headers().firstValue("Set-Cookie")).isEmpty();
+
+        HttpResponse<String> missingOriginLogin = send(request("/api/v1/auth/login")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(loginBody)));
+        assertEnvelope(missingOriginLogin, 403, "CSRF_ORIGIN_INVALID");
+        assertThat(lastLoginAt(registerEmail)).isNull();
+
+        HttpResponse<String> validLogin = send(request("/api/v1/auth/login")
+                .header("Origin", ALLOWED_ORIGIN)
+                .header("Cookie", "recipehub_refresh=current")
+                .header("Content-Type", "application/json;charset=UTF-8")
+                .POST(HttpRequest.BodyPublishers.ofString(loginBody)));
+        assertThat(validLogin.statusCode()).isEqualTo(200);
+        assertThat(validLogin.headers().firstValue("Set-Cookie")).isPresent();
+        assertThat(lastLoginAt(registerEmail)).isNotNull();
     }
 
     private int userCount(String email) {
         Integer count = jdbc.queryForObject(
                 "SELECT count(*) FROM users WHERE email = ?", Integer.class, email);
         return count == null ? 0 : count;
+    }
+
+    private java.time.Instant lastLoginAt(String email) {
+        java.sql.Timestamp timestamp = jdbc.queryForObject(
+                "SELECT last_login_at FROM users WHERE email = ?", java.sql.Timestamp.class, email);
+        return timestamp == null ? null : timestamp.toInstant();
     }
 
     private HttpRequest.Builder refreshRequest(String csrfHeader, Boolean forgedHeader) {
