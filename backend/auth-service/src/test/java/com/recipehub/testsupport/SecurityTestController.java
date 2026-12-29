@@ -9,8 +9,6 @@ import com.recipehub.auth.security.SecurityTestService;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
@@ -22,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class SecurityTestController {
 
     private final SecurityTestService securityTestService;
-    private final AtomicInteger logoutCount = new AtomicInteger();
     private final AtomicInteger mutateCount = new AtomicInteger();
 
     public SecurityTestController(SecurityTestService securityTestService) {
@@ -63,17 +60,6 @@ public class SecurityTestController {
     @PostMapping("/test/security/error-dispatch")
     void errorDispatch(HttpServletResponse response) throws IOException {
         response.sendError(HttpServletResponse.SC_FORBIDDEN);
-    }
-
-    @PostMapping("/api/v1/auth/logout")
-    ResponseEntity<Void> logout(HttpServletResponse response) {
-        logoutCount.incrementAndGet();
-        response.setHeader(HttpHeaders.SET_COOKIE, "recipehub_refresh=; Max-Age=0; Path=/api/v1/auth");
-        return ResponseEntity.ok().build();
-    }
-
-    public int logoutCount() {
-        return logoutCount.get();
     }
 
     public int mutateCount() {

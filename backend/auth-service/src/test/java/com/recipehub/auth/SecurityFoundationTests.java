@@ -276,23 +276,27 @@ class SecurityFoundationTests {
 
     @Test
     void logoutRequiresCsrfHeaderAndRejectedRequestDoesNotClearCookie() throws Exception {
-        int before = fixture.logoutCount();
-
         HttpResponse<String> missingHeader = send(request("/api/v1/auth/logout")
                 .header("Origin", ALLOWED_ORIGIN)
                 .header("Cookie", "recipehub_refresh=current")
                 .POST(HttpRequest.BodyPublishers.noBody()));
         assertEnvelope(missingHeader, 403, "CSRF_HEADER_MISSING");
         assertThat(missingHeader.headers().firstValue("Set-Cookie")).isEmpty();
-        assertThat(fixture.logoutCount()).isEqualTo(before);
+
+        HttpResponse<String> missingOrigin = send(request("/api/v1/auth/logout")
+                .header("Cookie", "recipehub_refresh=current")
+                .header("X-CSRF-Header", "1")
+                .POST(HttpRequest.BodyPublishers.noBody()));
+        assertEnvelope(missingOrigin, 403, "CSRF_ORIGIN_INVALID");
+        assertThat(missingOrigin.headers().firstValue("Set-Cookie")).isEmpty();
 
         HttpResponse<String> valid = send(request("/api/v1/auth/logout")
                 .header("Origin", ALLOWED_ORIGIN)
                 .header("Cookie", "recipehub_refresh=current")
                 .header("X-CSRF-Header", "1")
                 .POST(HttpRequest.BodyPublishers.noBody()));
-        assertThat(valid.statusCode()).isEqualTo(200);
-        assertThat(fixture.logoutCount()).isEqualTo(before + 1);
+        assertThat(valid.statusCode()).isEqualTo(204);
+        assertThat(valid.headers().firstValue("Set-Cookie")).isPresent();
     }
 
     @Test

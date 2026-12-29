@@ -18,4 +18,8 @@ public interface RefreshTokenFamilyRepository extends JpaRepository<RefreshToken
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from RefreshTokenFamily f where f.id = :id")
     Optional<RefreshTokenFamily> findByIdForUpdate(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from RefreshTokenFamily f where f.user.id = :userId order by f.id")
+    List<RefreshTokenFamily> findByUserIdForUpdate(@Param("userId") UUID userId);
 }

@@ -39,17 +39,22 @@ public class RefreshTokenService {
         Instant familyExpiresAt = now.plus(properties.getFamilyTtl());
         RefreshTokenFamily family = familyRepository.saveAndFlush(
                 new RefreshTokenFamily(user, familyExpiresAt));
+        return issueToken(family, now);
+    }
+
+    public IssuedRefreshToken issueToken(RefreshTokenFamily family, Instant now) {
+        Objects.requireNonNull(family, "family");
+        Objects.requireNonNull(now, "now");
         String rawToken = generateToken();
         Instant tokenExpiresAt = now.plus(properties.getTokenTtl());
-        if (tokenExpiresAt.isAfter(familyExpiresAt)) {
-            tokenExpiresAt = familyExpiresAt;
+        if (tokenExpiresAt.isAfter(family.getExpiresAt())) {
+            tokenExpiresAt = family.getExpiresAt();
         }
-        RefreshToken token = new RefreshToken(
+        RefreshToken token = tokenRepository.saveAndFlush(new RefreshToken(
                 family,
                 RefreshTokenHashing.sha256Hex(rawToken),
-                tokenExpiresAt);
-        tokenRepository.saveAndFlush(token);
-        return new IssuedRefreshToken(rawToken, tokenExpiresAt);
+                tokenExpiresAt));
+        return new IssuedRefreshToken(token.getId(), rawToken, tokenExpiresAt);
     }
 
     private String generateToken() {

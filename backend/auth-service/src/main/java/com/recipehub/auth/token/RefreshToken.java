@@ -80,4 +80,10 @@ public class RefreshToken {
         this.revokedAt = revokedAt;
         this.replacedById = successorId;
     }
+
+    public void revoke(Instant revokedAt) {
+        if (this.revokedAt == null) {
+            this.revokedAt = revokedAt;
+        }
+    }
 }
