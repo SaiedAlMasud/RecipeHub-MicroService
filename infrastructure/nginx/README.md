@@ -20,11 +20,19 @@ Gateway listens on `127.0.0.1:8080` and proxies:
 
 `/healthz` is served by Nginx. `/internal/**`, `/actuator/**`, `/v3/api-docs/**`,
 `/swagger-ui/**`, unknown paths, and deferred feature routes are not proxied. Gateway-level
-JWT validation is not implemented in foundation.
+JWT validation is not implemented.
 
-CORS allows the local frontend origin `http://localhost:5173` with credentials and the headers
-`Authorization`, `Content-Type`, `X-CSRF-Header`, and `X-Request-Id`. Update the `$cors_allow_origin`
-map in `nginx.conf` for other environments.
+CORS allows only the configured local frontend origin `http://localhost:5173` with
+credentials and the headers `Authorization`, `Content-Type`, `X-CSRF-Header`, and
+`X-Request-Id`. Disallowed origins receive no CORS allow headers. Update the
+`$cors_allow_origin` map in `nginx.conf` for other environments.
+
+Nginx forwards `Origin`, `X-CSRF-Header`, and `Authorization` unchanged and
+does not enforce Origin, CSRF-header, or JSON content-type checks; `auth-service`
+enforces those rules. The gateway overwrites client-supplied forwarding headers
+with the address observed by Nginx, validates or replaces request IDs, emits
+safe JSON error envelopes, adds baseline security headers, disables caching for
+auth responses, and suppresses duplicate gateway-owned headers.
 
 Run the smoke tests (requires `python3` and `curl`; ports 8080-8083 must be free):
 

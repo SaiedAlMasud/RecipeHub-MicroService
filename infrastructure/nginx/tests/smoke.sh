@@ -6,11 +6,30 @@ mkdir -p "$ROOT/logs" "$ROOT/temp"
 BODY_FILE="$(mktemp)"
 HEADER_FILE="$(mktemp)"
 STUB_PID=""
+TEMP_PREFIX=""
+
+stop_gateway() {
+    local prefix="$1"
+    local pidfile="$prefix/logs/nginx.pid"
+    if [ -f "$pidfile" ]; then
+        local pid
+        pid="$(cat "$pidfile" 2>/dev/null || true)"
+        nginx -p "$prefix/" -c nginx.conf -s quit >/dev/null 2>&1 || true
+        if [ -n "$pid" ]; then
+            for _ in $(seq 1 50); do
+                kill -0 "$pid" 2>/dev/null || break
+                sleep 0.1
+            done
+        fi
+        rm -f "$pidfile"
+    fi
+}
 
 cleanup() {
-    if [ -f "$ROOT/logs/nginx.pid" ]; then
-        nginx -p "$ROOT/" -c nginx.conf -s quit >/dev/null 2>&1 || true
-        rm -f "$ROOT/logs/nginx.pid"
+    stop_gateway "$ROOT"
+    if [ -n "$TEMP_PREFIX" ]; then
+        stop_gateway "$TEMP_PREFIX"
+        rm -rf "$TEMP_PREFIX"
     fi
     if [ -n "$STUB_PID" ]; then
         kill "$STUB_PID" >/dev/null 2>&1 || true
@@ -86,6 +105,14 @@ assert_header() {
     [ "$actual" = "$expected" ] || fail "expected header ${name}: ${expected}, got '${actual}'"
 }
 
+assert_header_count() {
+    local name="$1"
+    local expected="$2"
+    local actual
+    actual="$(grep -ci "^${name}:" "$HEADER_FILE" || true)"
+    [ "$actual" = "$expected" ] || fail "expected ${name} header count ${expected}, got ${actual}"
+}
+
 assert_header_absent() {
     local name="$1"
     if grep -qi "^${name}:" "$HEADER_FILE"; then
@@ -93,27 +120,55 @@ assert_header_absent() {
     fi
 }
 
-assert_no_header_in_body() {
-    local name="$1"
-    if grep -qi "\"${name}\"" "$BODY_FILE"; then
-        fail "upstream received stripped header ${name}"
-    fi
+assert_security_headers() {
+    assert_header X-Content-Type-Options nosniff
+    assert_header Referrer-Policy strict-origin-when-cross-origin
+    assert_header X-Frame-Options DENY
+    assert_header_count X-Content-Type-Options 1
+    assert_header_count Referrer-Policy 1
+    assert_header_count X-Frame-Options 1
+}
+
+assert_cors_headers_allowed() {
+    local origin="$1"
+    assert_header Access-Control-Allow-Origin "$origin"
+    assert_header Access-Control-Allow-Credentials true
+    assert_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+    assert_header Access-Control-Allow-Headers "Authorization, Content-Type, X-CSRF-Header, X-Request-Id"
+    assert_header Access-Control-Expose-Headers X-Request-Id
+    assert_header Vary Origin
+    for name in Access-Control-Allow-Origin Access-Control-Allow-Credentials \
+                Access-Control-Allow-Methods Access-Control-Allow-Headers \
+                Access-Control-Expose-Headers Vary; do
+        assert_header_count "$name" 1
+    done
+}
+
+assert_cors_headers_absent() {
+    for name in Access-Control-Allow-Origin Access-Control-Allow-Credentials \
+                Access-Control-Allow-Methods Access-Control-Allow-Headers \
+                Access-Control-Expose-Headers; do
+        assert_header_absent "$name"
+    done
+}
+
+start_stub() {
+    python3 "$ROOT/tests/stub_upstream.py" >/dev/null 2>&1 &
+    STUB_PID=$!
+    for _ in $(seq 1 50); do
+        if curl -fsS http://127.0.0.1:8081/ready >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 0.1
+    done
+    fail "stub upstreams failed to start (ports 8081-8083 must be free)"
 }
 
 # Validate the gateway config before starting any processes.
 nginx -t -q -p "$ROOT/" -c nginx.conf
 
 # Start stub upstreams on 8081-8083.
-python3 "$ROOT/tests/stub_upstream.py" >/dev/null 2>&1 &
-STUB_PID=$!
-
-for _ in $(seq 1 50); do
-    if curl -fsS http://127.0.0.1:8081/ready >/dev/null 2>&1; then
-        break
-    fi
-    sleep 0.1
-done
-curl -fsS http://127.0.0.1:8081/ready >/dev/null 2>&1 || fail "stub upstreams failed to start (ports 8081-8083 must be free)"
+start_stub
 
 nginx -p "$ROOT/" -c nginx.conf
 
@@ -124,11 +179,13 @@ for _ in $(seq 1 50); do
     sleep 0.1
 done
 
-# Gateway health and request ID.
+# Gateway health, request ID, and baseline security headers.
 status="$(request GET /healthz)"
 assert_status 200 "$status"
 assert_json_field status UP
+assert_header_count X-Request-Id 1
 assert_header X-Request-Id "$(grep -i '^X-Request-Id:' "$HEADER_FILE" | head -1 | cut -d: -f2- | tr -d '\r' | sed 's/^ *//')"
+assert_security_headers
 
 # Routing table.
 for route in "/api/v1/auth/login:auth-service" \
@@ -154,12 +211,68 @@ for path in /internal /internal/users /actuator /actuator/health /v3/api-docs /v
     assert_status 404 "$status"
     assert_header Content-Type application/json
     assert_json_error 404 RESOURCE_NOT_FOUND "$path"
+    assert_header_count X-Request-Id 1
+    assert_security_headers
 done
 
-# Forwarded headers, request ID propagation, and stripping X-Internal-Api-Key.
-status="$(request GET /api/v1/auth/login -H 'X-Internal-Api-Key: secret' -H 'X-Request-Id: smoke-req-123')"
+# Hostile paths must still produce parseable JSON and never reflect unsafe input.
+for path in '/hostile%22%3A%22injected' '/hostile%5Cpath' '/hostile%7B%22x%22%7D'; do
+    status="$(request GET "$path")"
+    assert_status 404 "$status"
+    assert_header Content-Type application/json
+    assert_json_error 404 RESOURCE_NOT_FOUND "/"
+    assert_header_count X-Request-Id 1
+    assert_security_headers
+done
+
+# Hostile request IDs are replaced with a gateway-generated safe ID.
+status="$(request GET /api/v1/unknown -H 'X-Request-Id: hostile"id')"
+assert_status 404 "$status"
+assert_json_error 404 RESOURCE_NOT_FOUND /api/v1/unknown
+assert_header_count X-Request-Id 1
+python3 - "$BODY_FILE" "$HEADER_FILE" <<'PY'
+import json
+import re
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as fh:
+    data = json.load(fh)
+with open(sys.argv[2], encoding="utf-8") as fh:
+    headers = fh.read().splitlines()
+request_ids = [
+    line.split(":", 1)[1].strip()
+    for line in headers
+    if line.lower().startswith("x-request-id:")
+]
+if len(request_ids) != 1:
+    raise SystemExit(f"FAIL: expected one X-Request-Id header, got {request_ids!r}")
+request_id = request_ids[0]
+if request_id != data.get("requestId"):
+    raise SystemExit("FAIL: response X-Request-Id does not match JSON requestId")
+if request_id == 'hostile"id' or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", request_id):
+    raise SystemExit(f"FAIL: unsafe request ID was not replaced: {request_id!r}")
+PY
+
+# Forwarded headers, request ID propagation, CORS, auth headers, and duplicate suppression.
+status="$(request GET /api/v1/auth/login \
+    -H 'X-Internal-Api-Key: secret' \
+    -H 'X-Request-Id: smoke-req-123' \
+    -H 'X-Forwarded-For: 203.0.113.9, 198.51.100.7' \
+    -H 'X-Real-IP: 203.0.113.9' \
+    -H 'X-Forwarded-Proto: https' \
+    -H 'X-Forwarded-Host: forged.example' \
+    -H 'X-Forwarded-Port: 444' \
+    -H 'Forwarded: for=203.0.113.9;proto=https' \
+    -H 'Origin: http://localhost:5173' \
+    -H 'X-CSRF-Header: 1' \
+    -H 'Authorization: Bearer smoke-token')"
 assert_status 200 "$status"
 assert_header X-Request-Id smoke-req-123
+assert_header_count X-Request-Id 1
+assert_header Cache-Control no-store
+assert_header_count Cache-Control 1
+assert_security_headers
+assert_cors_headers_allowed http://localhost:5173
 python3 - "$BODY_FILE" <<'PY'
 import json
 import sys
@@ -169,30 +282,49 @@ with open(sys.argv[1], encoding="utf-8") as fh:
 checks = {
     "x-request-id": "smoke-req-123",
     "x-real-ip": "127.0.0.1",
+    "x-forwarded-for": "127.0.0.1",
     "x-forwarded-proto": "http",
+    "x-forwarded-host": "127.0.0.1",
+    "x-forwarded-port": "8080",
+    "origin": "http://localhost:5173",
+    "x-csrf-header": "1",
+    "authorization": "Bearer smoke-token",
 }
 for name, expected in checks.items():
     if headers.get(name) != expected:
         raise SystemExit(f"FAIL: upstream header {name}={headers.get(name)!r}, expected {expected!r}")
-if "127.0.0.1" not in headers.get("x-forwarded-for", ""):
-    raise SystemExit("FAIL: missing X-Forwarded-For client address")
-if "x-internal-api-key" in headers:
-    raise SystemExit("FAIL: X-Internal-Api-Key was forwarded to upstream")
+for stripped in ("x-internal-api-key", "forwarded"):
+    if stripped in headers:
+        raise SystemExit(f"FAIL: {stripped} was forwarded to upstream")
 PY
 
-# CORS allowed origin and preflight.
-status="$(request OPTIONS /api/v1/auth/login -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: POST')"
+# CORS preflight for the configured origin only.
+status="$(request OPTIONS /api/v1/auth/login \
+    -H 'Origin: http://localhost:5173' \
+    -H 'Access-Control-Request-Method: POST' \
+    -H 'Access-Control-Request-Headers: Authorization, X-CSRF-Header')"
 assert_status 204 "$status"
-assert_header Access-Control-Allow-Origin http://localhost:5173
-assert_header Access-Control-Allow-Credentials true
-assert_header Access-Control-Expose-Headers X-Request-Id
+assert_cors_headers_allowed http://localhost:5173
+assert_header Cache-Control no-store
+assert_header_count Cache-Control 1
+assert_security_headers
 
-# CORS disallowed origin is rejected (no Access-Control-Allow-Origin).
-status="$(request GET /healthz -H 'Origin: http://evil.example')"
-assert_status 200 "$status"
-assert_header_absent Access-Control-Allow-Origin
+# Disallowed or missing origins get no CORS allow headers (and are not rejected here).
+for origin in 'http://evil.example' 'http://localhost:5173.evil.example' 'null'; do
+    status="$(request OPTIONS /api/v1/auth/login \
+        -H "Origin: $origin" \
+        -H 'Access-Control-Request-Method: POST')"
+    assert_status 204 "$status"
+    assert_cors_headers_absent
 
-# Upstream unavailable -> 503 JSON envelope.
+    status="$(request GET /api/v1/auth/login -H "Origin: $origin")"
+    assert_status 200 "$status"
+    assert_cors_headers_absent
+    assert_header Cache-Control no-store
+    assert_header_count Cache-Control 1
+done
+
+# Upstream unavailable -> 503 JSON envelope, no-store on auth, and one request ID.
 kill "$STUB_PID" >/dev/null 2>&1 || true
 wait "$STUB_PID" 2>/dev/null || true
 STUB_PID=""
@@ -201,5 +333,48 @@ status="$(request GET /api/v1/auth/login)"
 assert_status 503 "$status"
 assert_header Content-Type application/json
 assert_json_error 503 DEPENDENCY_UNAVAILABLE /api/v1/auth/login
+assert_header Cache-Control no-store
+assert_header_count Cache-Control 1
+assert_header_count X-Request-Id 1
+assert_security_headers
+
+# Upstream timeout -> 504 JSON envelope. Use the same config with a short test timeout.
+start_stub
+stop_gateway "$ROOT"
+TEMP_PREFIX="$(mktemp -d)"
+mkdir -p "$TEMP_PREFIX/logs" "$TEMP_PREFIX/temp"
+cp "$ROOT/nginx.conf" "$TEMP_PREFIX/nginx.conf"
+cp -R "$ROOT/conf.d" "$TEMP_PREFIX/conf.d"
+cp -R "$ROOT/snippets" "$TEMP_PREFIX/snippets"
+python3 - "$TEMP_PREFIX/snippets/timeouts.conf" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text()
+old = "proxy_read_timeout 30s;"
+if old not in text:
+    raise SystemExit(f"FAIL: expected {old!r} in {path}")
+path.write_text(text.replace(old, "proxy_read_timeout 300ms;", 1))
+PY
+nginx -t -q -p "$TEMP_PREFIX/" -c nginx.conf
+nginx -p "$TEMP_PREFIX/" -c nginx.conf
+for _ in $(seq 1 50); do
+    if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+        break
+    fi
+    sleep 0.1
+done
+status="$(request GET /api/v1/auth/slow)"
+assert_status 504 "$status"
+assert_header Content-Type application/json
+assert_json_error 504 GATEWAY_TIMEOUT /api/v1/auth/slow
+assert_header Cache-Control no-store
+assert_header_count Cache-Control 1
+assert_header_count X-Request-Id 1
+assert_security_headers
+stop_gateway "$TEMP_PREFIX"
+rm -rf "$TEMP_PREFIX"
+TEMP_PREFIX=""
 
 echo "PASS: Nginx gateway smoke tests passed"
