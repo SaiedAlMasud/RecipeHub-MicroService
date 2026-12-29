@@ -210,57 +210,68 @@ class SecurityFoundationTests {
     @Test
     void refreshRequiresCsrfHeaderAndRejectsBypassAttemptsWithoutStateOrCookieChanges()
             throws Exception {
-        int before = fixture.refreshCount();
+        String email = "refresh-guard-" + UUID.randomUUID() + "@example.com";
+        HttpResponse<String> registered = send(request("/api/v1/auth/register")
+                .header("Origin", ALLOWED_ORIGIN)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"displayName":"Refresh Guard","email":"%s","password":"correct horse battery"}
+                        """.formatted(email))));
+        assertThat(registered.statusCode()).isEqualTo(201);
+        String setCookie = registered.headers().allValues("Set-Cookie").get(0);
+        String refreshCookie = setCookie.substring(
+                "recipehub_refresh=".length(), setCookie.indexOf(';'));
+        int before = familyCount();
 
-        HttpResponse<String> missingHeader = send(refreshRequest(null, null));
+        HttpResponse<String> missingHeader = send(refreshRequest(refreshCookie, null, null));
         assertEnvelope(missingHeader, 403, "CSRF_HEADER_MISSING");
         assertThat(missingHeader.headers().firstValue("Set-Cookie")).isEmpty();
-        assertThat(fixture.refreshCount()).isEqualTo(before);
+        assertThat(familyCount()).isEqualTo(before);
 
-        HttpResponse<String> wrongHeader = send(refreshRequest("0", null));
+        HttpResponse<String> wrongHeader = send(refreshRequest(refreshCookie, "0", null));
         assertEnvelope(wrongHeader, 403, "CSRF_HEADER_MISSING");
         assertThat(wrongHeader.headers().firstValue("Set-Cookie")).isEmpty();
-        assertThat(fixture.refreshCount()).isEqualTo(before);
+        assertThat(familyCount()).isEqualTo(before);
 
-        HttpResponse<String> forgedTokenHeader = send(refreshRequest(null, true));
+        HttpResponse<String> forgedTokenHeader = send(refreshRequest(refreshCookie, null, true));
         assertEnvelope(forgedTokenHeader, 403, "CSRF_HEADER_MISSING");
         assertThat(forgedTokenHeader.headers().firstValue("Set-Cookie")).isEmpty();
-        assertThat(fixture.refreshCount()).isEqualTo(before);
+        assertThat(familyCount()).isEqualTo(before);
 
         HttpResponse<String> missingOrigin = send(request("/api/v1/auth/refresh")
-                .header("Cookie", "recipehub_refresh=current")
+                .header("Cookie", "recipehub_refresh=" + refreshCookie)
                 .header("X-CSRF-Header", "1")
                 .POST(HttpRequest.BodyPublishers.noBody()));
         assertEnvelope(missingOrigin, 403, "CSRF_ORIGIN_INVALID");
-        assertThat(fixture.refreshCount()).isEqualTo(before);
+        assertThat(familyCount()).isEqualTo(before);
 
         HttpResponse<String> wrongOrigin = send(request("/api/v1/auth/refresh")
                 .header("Origin", "http://evil.example")
-                .header("Cookie", "recipehub_refresh=current")
+                .header("Cookie", "recipehub_refresh=" + refreshCookie)
                 .header("X-CSRF-Header", "1")
                 .POST(HttpRequest.BodyPublishers.noBody()));
         assertEnvelope(wrongOrigin, 403, "CSRF_ORIGIN_INVALID");
-        assertThat(fixture.refreshCount()).isEqualTo(before);
+        assertThat(familyCount()).isEqualTo(before);
 
         HttpResponse<String> bearerDoesNotBypass = send(request("/api/v1/auth/refresh")
                 .header("Origin", ALLOWED_ORIGIN)
                 .header("Authorization", bearer(userToken()))
-                .header("Cookie", "recipehub_refresh=current")
+                .header("Cookie", "recipehub_refresh=" + refreshCookie)
                 .POST(HttpRequest.BodyPublishers.noBody()));
         assertEnvelope(bearerDoesNotBypass, 403, "CSRF_HEADER_MISSING");
-        assertThat(fixture.refreshCount()).isEqualTo(before);
+        assertThat(familyCount()).isEqualTo(before);
 
         HttpResponse<String> trailingSlashBypass = send(request("/api/v1/auth/refresh/")
                 .header("Origin", ALLOWED_ORIGIN)
-                .header("Cookie", "recipehub_refresh=current")
+                .header("Cookie", "recipehub_refresh=" + refreshCookie)
                 .POST(HttpRequest.BodyPublishers.noBody()));
         assertEnvelope(trailingSlashBypass, 403, "CSRF_HEADER_MISSING");
-        assertThat(fixture.refreshCount()).isEqualTo(before);
+        assertThat(familyCount()).isEqualTo(before);
 
-        HttpResponse<String> valid = send(refreshRequest("1", null));
+        HttpResponse<String> valid = send(refreshRequest(refreshCookie, "1", null));
         assertThat(valid.statusCode()).isEqualTo(200);
         assertThat(valid.headers().firstValue("Set-Cookie")).isPresent();
-        assertThat(fixture.refreshCount()).isEqualTo(before + 1);
+        assertThat(familyCount()).isEqualTo(before);
     }
 
     @Test
@@ -389,10 +400,15 @@ class SecurityFoundationTests {
         return timestamp == null ? null : timestamp.toInstant();
     }
 
-    private HttpRequest.Builder refreshRequest(String csrfHeader, Boolean forgedHeader) {
+    private int familyCount() {
+        return jdbc.queryForObject("SELECT count(*) FROM refresh_token_families", Integer.class);
+    }
+
+    private HttpRequest.Builder refreshRequest(
+            String refreshCookie, String csrfHeader, Boolean forgedHeader) {
         HttpRequest.Builder builder = request("/api/v1/auth/refresh")
                 .header("Origin", ALLOWED_ORIGIN)
-                .header("Cookie", "recipehub_refresh=current");
+                .header("Cookie", "recipehub_refresh=" + refreshCookie);
         if (csrfHeader != null) {
             builder.header("X-CSRF-Header", csrfHeader);
         }

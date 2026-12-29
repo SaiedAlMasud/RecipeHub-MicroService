@@ -7,7 +7,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
 import com.recipehub.auth.login.InvalidCredentialsException;
+import com.recipehub.auth.refresh.InvalidRefreshTokenException;
+import com.recipehub.auth.refresh.RefreshConflictException;
+import com.recipehub.auth.refresh.RefreshTokenReusedException;
 import com.recipehub.auth.registration.DuplicateEmailException;
+import com.recipehub.auth.token.RefreshCookieWriter;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +49,39 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private final RefreshCookieWriter refreshCookieWriter;
+
+    public GlobalExceptionHandler(RefreshCookieWriter refreshCookieWriter) {
+        this.refreshCookieWriter = refreshCookieWriter;
+    }
+
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    ResponseEntity<Object> handleInvalidRefreshToken(
+            InvalidRefreshTokenException exception, WebRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.SET_COOKIE, refreshCookieWriter.clearCookieHeader());
+        return error(HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Invalid refresh token",
+                List.of(), headers, request);
+    }
+
+    @ExceptionHandler(RefreshTokenReusedException.class)
+    ResponseEntity<Object> handleRefreshTokenReused(
+            RefreshTokenReusedException exception, WebRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.SET_COOKIE, refreshCookieWriter.clearCookieHeader());
+        return error(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_REUSED", "Invalid refresh token",
+                List.of(), headers, request);
+    }
+
+    @ExceptionHandler(RefreshConflictException.class)
+    ResponseEntity<Object> handleRefreshConflict(
+            RefreshConflictException exception, WebRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, "1");
+        return error(HttpStatus.CONFLICT, "REFRESH_CONFLICT", "Refresh conflict",
+                List.of(), headers, request);
+    }
 
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<Object> handleAccessDenied(AccessDeniedException exception, WebRequest request) {

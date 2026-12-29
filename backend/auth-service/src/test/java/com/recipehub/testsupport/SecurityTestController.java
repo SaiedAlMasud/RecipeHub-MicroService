@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class SecurityTestController {
 
     private final SecurityTestService securityTestService;
-    private final AtomicInteger refreshCount = new AtomicInteger();
     private final AtomicInteger logoutCount = new AtomicInteger();
     private final AtomicInteger mutateCount = new AtomicInteger();
 
@@ -66,22 +65,11 @@ public class SecurityTestController {
         response.sendError(HttpServletResponse.SC_FORBIDDEN);
     }
 
-    @PostMapping("/api/v1/auth/refresh")
-    ResponseEntity<Void> refresh(HttpServletResponse response) {
-        refreshCount.incrementAndGet();
-        response.setHeader(HttpHeaders.SET_COOKIE, "recipehub_refresh=rotated; Path=/api/v1/auth");
-        return ResponseEntity.ok().build();
-    }
-
     @PostMapping("/api/v1/auth/logout")
     ResponseEntity<Void> logout(HttpServletResponse response) {
         logoutCount.incrementAndGet();
         response.setHeader(HttpHeaders.SET_COOKIE, "recipehub_refresh=; Max-Age=0; Path=/api/v1/auth");
         return ResponseEntity.ok().build();
-    }
-
-    public int refreshCount() {
-        return refreshCount.get();
     }
 
     public int logoutCount() {

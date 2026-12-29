@@ -75,4 +75,9 @@ public class RefreshToken {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public void markRotated(Instant revokedAt, UUID successorId) {
+        this.revokedAt = revokedAt;
+        this.replacedById = successorId;
+    }
 }

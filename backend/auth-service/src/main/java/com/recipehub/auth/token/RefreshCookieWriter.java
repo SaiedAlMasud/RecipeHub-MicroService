@@ -25,14 +25,26 @@ public class RefreshCookieWriter {
             HttpServletResponse response,
             String rawToken,
             long maxAgeSeconds) {
-        ResponseCookie cookie = ResponseCookie
-                .from(AuthRequestGuardFilter.REFRESH_COOKIE, rawToken)
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookieHeader(rawToken, maxAgeSeconds));
+    }
+
+    public void clearRefreshCookie(HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, clearCookieHeader());
+    }
+
+    public String clearCookieHeader() {
+        return refreshCookieHeader("", 0);
+    }
+
+    private String refreshCookieHeader(String value, long maxAgeSeconds) {
+        return ResponseCookie
+                .from(AuthRequestGuardFilter.REFRESH_COOKIE, value)
                 .httpOnly(true)
                 .secure(secure)
                 .sameSite("Strict")
                 .path(COOKIE_PATH)
                 .maxAge(Duration.ofSeconds(maxAgeSeconds))
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+                .build()
+                .toString();
     }
 }
