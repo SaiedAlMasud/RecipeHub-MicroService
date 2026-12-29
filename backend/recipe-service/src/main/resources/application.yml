@@ -13,6 +13,13 @@ spring:
     enabled: true
     locations: classpath:db/migration
 
+recipe:
+  jwt:
+    issuer: ${RECIPE_JWT_ISSUER:recipehub-auth}
+    audience: ${RECIPE_JWT_AUDIENCE:recipehub-api}
+    clock-skew: 60s
+    public-jwks-path: ${RECIPE_JWT_PUBLIC_JWKS_PATH:secrets/auth/public-jwks.json}
+
 server:
   address: 127.0.0.1
   port: 8082

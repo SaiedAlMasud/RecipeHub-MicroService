@@ -1,0 +1,66 @@
+package com.recipehub.testsupport.recipe;
+
+import java.io.IOException;
+import java.security.Principal;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class SecurityTestController {
+
+    private final SecurityTestService securityTestService;
+    private final AtomicInteger mutateCount = new AtomicInteger();
+
+    public SecurityTestController(SecurityTestService securityTestService) {
+        this.securityTestService = securityTestService;
+    }
+
+    @GetMapping("/test/security/protected")
+    Map<String, Object> protectedEndpoint(Principal principal) {
+        return Map.of("subject", principal.getName());
+    }
+
+    @GetMapping("/test/security/admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    Map<String, Object> adminEndpoint() {
+        return Map.of("ok", true);
+    }
+
+    @GetMapping("/test/security/service-admin")
+    Map<String, Object> serviceAdminEndpoint() {
+        return Map.of("result", securityTestService.adminOnly());
+    }
+
+    @PostMapping("/test/security/mutate")
+    Map<String, Object> mutate() {
+        return Map.of("count", mutateCount.incrementAndGet());
+    }
+
+    @GetMapping("/test/security/denied")
+    void deniedInsideController() {
+        throw new AccessDeniedException("denied inside controller");
+    }
+
+    @GetMapping("/test/security/authentication-failure")
+    void authenticationFailureInsideController() {
+        throw new InsufficientAuthenticationException("authentication failed inside controller");
+    }
+
+    @PostMapping("/test/security/error-dispatch")
+    void errorDispatch(HttpServletResponse response) throws IOException {
+        response.sendError(HttpServletResponse.SC_FORBIDDEN);
+    }
+
+    public int mutateCount() {
+        return mutateCount.get();
+    }
+}

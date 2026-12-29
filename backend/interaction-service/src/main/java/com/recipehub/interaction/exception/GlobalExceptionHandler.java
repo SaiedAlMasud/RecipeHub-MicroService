@@ -1,10 +1,7 @@
 package com.recipehub.interaction.exception;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -37,14 +34,27 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    private static final String REQUEST_ID_HEADER = "X-Request-Id";
-    private static final Pattern REQUEST_ID_PATTERN = Pattern.compile("[A-Za-z0-9-]{1,64}");
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<Object> handleAccessDenied(AccessDeniedException exception, WebRequest request) {
+        return error(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden",
+                List.of(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Object> handleAuthentication(AuthenticationException exception, WebRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        return error(HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED", "Authentication required",
+                List.of(), headers, request);
+    }
 
     @ExceptionHandler(ConstraintViolationException.class)
     ResponseEntity<Object> handleConstraintViolation(
@@ -61,7 +71,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> handleUnexpected(Exception exception, WebRequest request) {
         HttpServletRequest servletRequest = servletRequest(request);
-        String requestId = requestId(servletRequest);
+        String requestId = RequestIdResolver.resolve(servletRequest);
         log.error("Unhandled exception [requestId={}, path={}]",
                 requestId, servletRequest.getRequestURI(), exception);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "Unexpected server error",
@@ -235,31 +245,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers,
             WebRequest request) {
         HttpServletRequest servletRequest = servletRequest(request);
+        String requestId = RequestIdResolver.resolve(servletRequest);
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(status);
         if (headers != null) {
             builder.headers(headers);
         }
         builder.contentType(MediaType.APPLICATION_JSON);
-        return builder.body(new ApiError(
-                Instant.now(),
-                status.value(),
-                code,
-                message,
-                details,
-                servletRequest.getRequestURI(),
-                requestId(servletRequest)));
+        builder.header(RequestIdResolver.HEADER, requestId);
+        builder.header(HttpHeaders.CACHE_CONTROL, "no-store");
+        return builder.body(ApiErrorSupport.create(
+                servletRequest, status.value(), code, message, details));
     }
 
     private HttpServletRequest servletRequest(WebRequest request) {
         return ((ServletWebRequest) request).getRequest();
-    }
-
-    private String requestId(HttpServletRequest request) {
-        String requestId = request.getHeader(REQUEST_ID_HEADER);
-        if (requestId != null && REQUEST_ID_PATTERN.matcher(requestId).matches()) {
-            return requestId;
-        }
-        return UUID.randomUUID().toString();
     }
 
     private String parameterName(MethodParameter parameter) {

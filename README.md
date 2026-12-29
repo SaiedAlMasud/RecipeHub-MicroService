@@ -4,11 +4,14 @@ RecipeHub is a recipe-sharing platform built as a React + TypeScript frontend, a
 set of independent Spring Boot services, a local PostgreSQL database per service,
 and an Nginx API Gateway.
 
-This repository currently contains the **Foundation baseline only**: service
-skeletons, local PostgreSQL roles/databases, PostgreSQL connectivity and Flyway
-smoke tests, an Nginx gateway foundation, a frontend design/layout shell, and
-verification tooling. Authentication, business APIs, domain schemas, production
-migrations, Docker, and CI/CD are intentionally not implemented yet.
+This repository currently contains the foundation plus the authentication
+backend through local JWT validation in every service: service skeletons, local
+PostgreSQL roles/databases, PostgreSQL connectivity and Flyway smoke tests,
+auth-service registration/login/refresh/logout endpoints, stateless bearer JWT
+validation in auth-service, recipe-service, and interaction-service, an Nginx
+gateway foundation, a frontend design/layout shell, and verification tooling.
+Business APIs, domain schemas, production migrations, Docker, CI/CD, and the
+frontend authentication flow are intentionally not implemented yet.
 
 ## Repository layout
 
@@ -26,9 +29,9 @@ Service responsibilities and ports:
 
 | Service | Port | Database | Notes |
 |---|---|---|---|
-| `auth-service` | `8081` | `auth_db` | Skeleton; health endpoint only |
-| `recipe-service` | `8082` | `recipe_db` | Skeleton; health endpoint only |
-| `interaction-service` | `8083` | `interaction_db` | Skeleton; health endpoint only |
+| `auth-service` | `8081` | `auth_db` | Auth endpoints, JWKS, local bearer JWT validation |
+| `recipe-service` | `8082` | `recipe_db` | Local bearer JWT validation; no business APIs yet |
+| `interaction-service` | `8083` | `interaction_db` | Local bearer JWT validation; no business APIs yet |
 | Nginx gateway | `8080` | — | Proxies `/api/v1/**`, serves `/healthz` |
 | Frontend (Vite) | `5173` | — | Proxies `/api` to the gateway |
 
@@ -69,10 +72,13 @@ cp .env.example .env
 
 - `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD`
 - `AUTH_TEST_DB_URL`, `AUTH_TEST_DB_USERNAME`, `AUTH_TEST_DB_PASSWORD`
+- `AUTH_JWT_PRIVATE_KEY_PATH`, `AUTH_JWT_PUBLIC_JWKS_PATH`
 - `RECIPE_DB_URL`, `RECIPE_DB_USERNAME`, `RECIPE_DB_PASSWORD`
 - `RECIPE_TEST_DB_URL`, `RECIPE_TEST_DB_USERNAME`, `RECIPE_TEST_DB_PASSWORD`
+- `RECIPE_JWT_PUBLIC_JWKS_PATH`
 - `INTERACTION_DB_URL`, `INTERACTION_DB_USERNAME`, `INTERACTION_DB_PASSWORD`
 - `INTERACTION_TEST_DB_URL`, `INTERACTION_TEST_DB_USERNAME`, `INTERACTION_TEST_DB_PASSWORD`
+- `INTERACTION_JWT_PUBLIC_JWKS_PATH`
 
 Development URLs point at `*_db`; test URLs must point at `*_db_test`. The
 services read these variables from the process environment. To load them into
@@ -147,7 +153,17 @@ Load the root `.env` first (see above), then from `backend/`:
 
 Each service binds to `127.0.0.1` on its port and exposes
 `/actuator/health` (e.g. `http://127.0.0.1:8081/actuator/health`). No business
-endpoints are implemented in Foundation.
+endpoints are implemented yet.
+
+All three services are stateless and deny requests by default. Only health and
+local API documentation are public without a token. `recipe-service` and
+`interaction-service` validate bearer access tokens locally from their
+configured public JWKS file with the same RS256, `kid`, `exp`, issuer,
+audience, UUID subject, and roles rules as `auth-service`; they never read the
+private signing key and do not call `auth-service` at startup or per request.
+Bearer APIs do not use auth-service's Origin/CSRF filter. Test-only protected
+endpoints under `/test/security/**` exist only in test sources, not in running
+services.
 
 ### Auth-service JWT keys for local development
 
@@ -169,6 +185,14 @@ absolute paths you can use. Use `--rotate` to generate a new signing key while
 preserving previous public keys in the JWKS during the transition; remove
 retired public keys from the JWKS after the access-token lifetime and clock
 skew have elapsed. `.env.example` lists the path variables only.
+
+`recipe-service` and `interaction-service` receive only the public JWKS path
+(`RECIPE_JWT_PUBLIC_JWKS_PATH` and `INTERACTION_JWT_PUBLIC_JWKS_PATH`). Do not
+provide either service with a private-key path. Their issuer, audience, and
+clock skew default to the values used by `auth-service` (`recipehub-auth`,
+`recipehub-api`, `60s`) and can be overridden with
+`RECIPE_JWT_ISSUER`/`RECIPE_JWT_AUDIENCE`/`RECIPE_JWT_CLOCK_SKEW` and the
+corresponding `INTERACTION_JWT_*` variables.
 
 State-changing `auth-service` requests require an exact allowed `Origin`. The
 default local allowed origin is `http://localhost:5173`; override it with
@@ -197,8 +221,9 @@ The gateway listens on `127.0.0.1:8080` and proxies:
 `/healthz` is served by Nginx. `/internal/**`, `/actuator/**`, API documentation
 paths (`/v3/api-docs/**`, `/swagger-ui/**`), unknown paths, and deferred routes return a
 gateway 404. CORS allows the local frontend origin
-`http://localhost:5173`. Gateway-level JWT validation is not implemented in
-Foundation; see `infrastructure/nginx/README.md` for details.
+`http://localhost:5173`. Nginx does not validate JWTs; each backend service
+validates access tokens locally. See `infrastructure/nginx/README.md` for
+details.
 
 Gateway smoke tests (ports `8080`–`8083` must be free):
 

@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -27,13 +28,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import(GlobalExceptionHandlingTests.TestController.class)
+@Import({TestJwtConfig.class, GlobalExceptionHandlingTests.TestController.class})
 class GlobalExceptionHandlingTests {
 
     private final HttpClient client = HttpClient.newHttpClient();
 
     @Value("${local.server.port}")
     private int port;
+
+    @Autowired
+    private TestJwtSupport.TestKeyMaterial testKeys;
 
     @Test
     void unexpectedErrorsReturnSafeEnvelopeWithoutInternalDetails() throws Exception {
@@ -195,7 +199,9 @@ class GlobalExceptionHandlingTests {
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:" + port + path));
+        return HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + port + path))
+                .header("Authorization", "Bearer " + TestJwtSupport.userToken(testKeys));
     }
 
     private HttpResponse<String> send(HttpRequest.Builder builder) throws Exception {
