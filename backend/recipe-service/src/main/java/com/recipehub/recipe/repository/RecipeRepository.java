@@ -16,7 +16,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface RecipeRepository
-        extends JpaRepository<Recipe, UUID>, JpaSpecificationExecutor<Recipe> {
+        extends JpaRepository<Recipe, UUID>, JpaSpecificationExecutor<Recipe>, RecipeSearchRepository {
 
     Optional<Recipe> findByIdAndDeletedAtIsNull(UUID id);
 

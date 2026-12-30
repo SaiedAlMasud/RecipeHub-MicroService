@@ -20,6 +20,10 @@ internal:
   api-key: ${INTERNAL_API_KEY:}
 
 recipe:
+  auth-service:
+    base-url: ${RECIPE_AUTH_SERVICE_URL:http://127.0.0.1:8081}
+  author-cache:
+    ttl: 60s
   jwt:
     issuer: ${RECIPE_JWT_ISSUER:recipehub-auth}
     audience: ${RECIPE_JWT_AUDIENCE:recipehub-api}

@@ -56,6 +56,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 List.of(), headers, request);
     }
 
+    @ExceptionHandler(ValidationFailedException.class)
+    ResponseEntity<Object> handleValidationFailed(ValidationFailedException exception, WebRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request validation failed",
+                exception.getDetails(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    ResponseEntity<Object> handleNotFound(ResourceNotFoundException exception, WebRequest request) {
+        return error(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "Resource not found",
+                List.of(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    ResponseEntity<Object> handleForbidden(ForbiddenException exception, WebRequest request) {
+        return error(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden",
+                List.of(), new HttpHeaders(), request);
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     ResponseEntity<Object> handleConstraintViolation(
             ConstraintViolationException exception, WebRequest request) {

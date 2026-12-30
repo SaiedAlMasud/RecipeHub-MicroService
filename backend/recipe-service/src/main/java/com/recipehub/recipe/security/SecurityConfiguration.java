@@ -55,6 +55,15 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers("/internal/**")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/recipes/mine")
+                        .authenticated()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/home",
+                                "/api/v1/categories",
+                                "/api/v1/recipes",
+                                "/api/v1/recipes/*")
+                        .permitAll()
                         .anyRequest()
                         .authenticated())
                 .exceptionHandling(exceptions -> exceptions

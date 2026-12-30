@@ -156,6 +156,11 @@ public class Recipe {
         this.updatedAt = now;
     }
 
+    public void clearChildren() {
+        ingredients.clear();
+        steps.clear();
+    }
+
     public void replaceIngredients(List<IngredientInput> inputs) {
         ingredients.clear();
         int position = 1;
