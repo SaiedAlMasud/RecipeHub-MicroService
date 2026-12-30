@@ -4,14 +4,8 @@ RecipeHub is a recipe-sharing platform built as a React + TypeScript frontend, a
 set of independent Spring Boot services, a local PostgreSQL database per service,
 and an Nginx API Gateway.
 
-This repository currently contains the foundation plus the authentication
-backend through local JWT validation in every service: service skeletons, local
-PostgreSQL roles/databases, PostgreSQL connectivity and Flyway smoke tests,
-auth-service registration/login/refresh/logout endpoints, stateless bearer JWT
-validation in auth-service, recipe-service, and interaction-service, an Nginx
-gateway foundation, a frontend design/layout shell, and verification tooling.
-Business APIs, domain schemas, production migrations, Docker, CI/CD, and the
-frontend authentication flow are intentionally not implemented yet.
+The app includes registration, login, recipe discovery and publishing, and
+favorites. Run the stack with Docker Compose or use the host development setup.
 
 ## Repository layout
 
@@ -30,10 +24,51 @@ Service responsibilities and ports:
 | Service | Port | Database | Notes |
 |---|---|---|---|
 | `auth-service` | `8081` | `auth_db` | Auth endpoints, JWKS, local bearer JWT validation |
-| `recipe-service` | `8082` | `recipe_db` | Local bearer JWT validation; no business APIs yet |
-| `interaction-service` | `8083` | `interaction_db` | Local bearer JWT validation; no business APIs yet |
+| `recipe-service` | `8082` | `recipe_db` | Recipe discovery, publishing, and local bearer JWT validation |
+| `interaction-service` | `8083` | `interaction_db` | Favorites and local bearer JWT validation |
 | Nginx gateway | `8080` | — | Proxies `/api/v1/**`, serves `/healthz` |
 | Frontend (Vite) | `5173` | — | Proxies `/api` to the gateway |
+
+## Run locally with Docker Compose
+
+Install Docker with Compose v2 and BuildKit. The setup and end-to-end scripts
+also need Bash, OpenSSL, Python 3, and curl.
+
+```bash
+./scripts/docker-setup.sh
+docker compose --env-file .env.docker up --build --wait
+```
+
+Open [RecipeHub](http://localhost:5173). The frontend sends `/api/` requests
+through the gateway, which is also available at `http://127.0.0.1:8080`.
+Both published ports bind to loopback. Compose sets `SERVER_ADDRESS=0.0.0.0`
+on the three backend containers. PostgreSQL and the backends communicate over
+the internal Compose network.
+
+Setup creates the ignored `.env.docker` and `.env.docker.example` from
+`infrastructure/docker/environment.example`. Both files contain HTTP settings.
+`RECIPEHUB_DOCKER_ORIGIN` configures the frontend origin accepted by the gateway
+and auth-service. Compose defaults `AUTH_REFRESH_COOKIE_SECURE` to `false` for
+local HTTP. The application default is `true`.
+
+Setup stores random credentials and JWT keys in the ignored, mode-0700
+`.recipehub-docker/` directory. Compose mounts the private key read-only into
+auth-service and mounts the public JWKS into all three backend services.
+PostgreSQL initializes its service databases and roles using
+`database/setup-local-postgresql.sql` on the first start of its named volume.
+Keep the generated credentials with that volume. Rerunning setup preserves
+existing settings and credentials.
+
+```bash
+docker compose --env-file .env.docker down
+./scripts/docker-e2e.sh
+```
+
+The Docker end-to-end test needs ports 5173 and 8080–8083 free. It builds the
+stack, runs the local end-to-end HTTP flow through the containerized gateway,
+checks routing parity and frontend proxying, then removes its test containers,
+network, database volume, and test image tags. Stop Compose and free ports 8080–8083 before
+running the host verification and end-to-end scripts.
 
 ## Prerequisites
 
@@ -154,8 +189,7 @@ Load the root `.env` first (see above), then from `backend/`:
 ```
 
 Each service binds to `127.0.0.1` on its port and exposes
-`/actuator/health` (e.g. `http://127.0.0.1:8081/actuator/health`). No business
-endpoints are implemented yet.
+`/actuator/health` (e.g. `http://127.0.0.1:8081/actuator/health`).
 
 All three services are stateless and deny requests by default. Only health and
 local API documentation are public without a token. `recipe-service` and
