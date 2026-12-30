@@ -25,6 +25,7 @@ class FlywaySmokeTest {
 
         Flyway flyway = Flyway.configure()
                 .dataSource(url, username, password)
+                .defaultSchema("flyway_smoke")
                 .locations("classpath:db/migration")
                 .cleanDisabled(false)
                 .load();
@@ -36,9 +37,9 @@ class FlywaySmokeTest {
             try (Connection connection = DriverManager.getConnection(url, username, password);
                  Statement statement = connection.createStatement();
                  ResultSet resultSet = statement.executeQuery(
-                         "SELECT to_regclass('public.favorites')")) {
+                         "SELECT to_regclass('flyway_smoke.favorites') IS NOT NULL")) {
                 assertThat(resultSet.next()).isTrue();
-                assertThat(resultSet.getString(1)).isEqualTo("favorites");
+                assertThat(resultSet.getBoolean(1)).isTrue();
             }
         } finally {
             flyway.clean();
