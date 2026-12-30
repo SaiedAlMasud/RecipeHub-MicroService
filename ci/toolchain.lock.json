@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "runner": {
+    "label": "ubuntu-24.04",
+    "platform": "linux/amd64",
+    "minimum_docker_engine": "28.0.0",
+    "minimum_python": "3.12",
+    "nginx_package": "1.24.0-2ubuntu7.19",
+    "nginx_source": "https://packages.ubuntu.com/noble-updates/nginx"
+  },
+  "project_versions": {
+    "java": "21.0.13.1",
+    "maven": "3.9.12",
+    "maven_wrapper": "3.4.0",
+    "spring_boot": "4.2.1",
+    "node": "22.24.0",
+    "npm": "10.9.9",
+    "postgresql": "18.7"
+  },
+  "frontend_packages": {
+    "react": "19.3.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "eslint": "10.17.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "jsdom": "31.3.0"
+  },
+  "maven_distribution": {
+    "url": "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.12/apache-maven-3.9.12-bin.zip",
+    "checksum_source": "https://archive.apache.org/dist/maven/maven-3/3.9.12/binaries/apache-maven-3.9.12-bin.zip.sha512",
+    "sha512": "0ef0d074761a55e7b982fd7f2cd6ea2da028289c73156ebd488c0513efbff8a64ac5bc0c11c3b8bbced930ce15238ecef344b0e065ae54f7cdca8c86cf39e736"
+  },
+  "docker_images": {
+    "postgres": "postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5",
+    "nginx": "nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+    "node": "node:22.24.0-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400",
+    "backend_builder": "maven:3.9.12-eclipse-temurin-21-noble@sha256:be898b0cf3929205778d61b2841aa36733513a79b0404f9cac67837863c8641f",
+    "backend_runtime": "eclipse-temurin:21.0.13.1_2-jre-noble@sha256:c862c5db428391582017756c09c9940070d33932830a4f6cc37ac2785077b52e",
+    "buildkit": "moby/buildkit:v0.27.1@sha256:f5bf1331bda8069997e7d7d4f8977d6c0e5e6f12f770ec06015a34f8bc0f5428",
+    "semgrep": "semgrep/semgrep:1.164.0@sha256:5ac65e5366465438a5408699584c605b77f125908adaa5620d8c3e56cfa36e5b"
+  },
+  "linux_amd64_assets": {
+    "temurin": {
+      "version": "21.0.13.1+2",
+      "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+      "sha256": "bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e"
+    },
+    "compose": {
+      "version": "2.39.4",
+      "url": "https://github.com/docker/compose/releases/download/v2.39.4/docker-compose-linux-x86_64",
+      "sha256": "7af95166a730b87e172d4fc9aefea8725d3c6c7327d59149267b452114ddb7d4"
+    },
+    "buildx": {
+      "version": "0.30.1",
+      "url": "https://github.com/docker/buildx/releases/download/v0.30.1/buildx-v0.30.1.linux-amd64",
+      "sha256": "c37114fcd034025ec68e224657c8a5a850df472ded3ddcbca75ad3a7ebb9710d"
+    },
+    "actionlint": {
+      "version": "1.7.12",
+      "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+      "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+    },
+    "shellcheck": {
+      "version": "0.11.0",
+      "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz",
+      "sha256": "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198"
+    },
+    "hadolint": {
+      "version": "2.14.0",
+      "url": "https://github.com/hadolint/hadolint/releases/download/v2.14.0/hadolint-linux-x86_64",
+      "sha256": "6bf226944684f56c84dd014e8b979d27425c0148f61b3bd99bcc6f39e9dc5a47"
+    },
+    "trivy": {
+      "version": "0.77.0",
+      "url": "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz",
+      "sha256": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+    },
+    "gitleaks": {
+      "version": "8.30.1",
+      "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+      "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    },
+    "jacoco": {
+      "version": "0.8.14",
+      "url": "https://github.com/jacoco/jacoco/releases/download/v0.8.14/jacoco-0.8.14.zip",
+      "sha256": "0372447f54900b4e77bcb216985b7d31cf5318fc599f8f9346ee35830448c125"
+    }
+  },
+  "planned_packages": {
+    "org.apache.maven.plugins:maven-checkstyle-plugin": "3.6.0",
+    "com.puppycrawl.tools:checkstyle": "10.26.1",
+    "com.github.spotbugs:spotbugs-maven-plugin": "4.9.8.0",
+    "org.jacoco:jacoco-maven-plugin": "0.8.14",
+    "org.cyclonedx:cyclonedx-maven-plugin": "2.9.1",
+    "@vitest/coverage-v8": "5.1.2"
+  },
+  "actions": {
+    "actions/checkout": {"version": "v6.0.2", "commit": "de0fac2e4500dabe0009e67214ff5f5447ce83dd"},
+    "actions/setup-java": {"version": "v5.2.0", "commit": "be666c2fcd27ec809703dec50e508c2fdc7f6654"},
+    "actions/setup-node": {"version": "v6.2.0", "commit": "6044e13b5dc448c55e2357c09f80417699197238"},
+    "actions/cache": {"version": "v5.0.1", "commit": "9255dc7a253b0ccc959486e2bca901246202afeb"},
+    "actions/upload-artifact": {"version": "v6.0.0", "commit": "b7c566a772e6b6bfb58ed0dc250532a479d7789f"},
+    "actions/download-artifact": {"version": "v7.0.0", "commit": "37930b1c2abaa49bbe596cd826c3c89aef350131"},
+    "docker/setup-buildx-action": {"version": "v4.0.0", "commit": "4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd"},
+    "docker/build-push-action": {"version": "v7.0.0", "commit": "d08e5c354a6adb9ed34480a06d141179aa583294"}
+  }
+}
