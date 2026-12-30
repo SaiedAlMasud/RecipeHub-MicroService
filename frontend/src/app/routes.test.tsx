@@ -1,16 +1,35 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from '../features/auth/AuthContext';
+import { resetRefreshCoordinatorForTests } from '../lib/refreshCoordinator';
 import { routes } from './router';
 
 function renderRoute(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(<RouterProvider router={router} />);
+  render(
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>,
+  );
   return router;
 }
 
 describe('application routes', () => {
+  beforeEach(() => {
+    resetRefreshCoordinatorForTests();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'INVALID_REFRESH_TOKEN' }), {
+      status: 401,
+      headers: { 'content-type': 'application/json' },
+    })));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it.each([
     ['/', 'Home'],
     ['/recipes', 'Browse recipes'],
@@ -30,13 +49,13 @@ describe('application routes', () => {
   });
 
   it.each([
-    ['/login', 'Login', 'Share. Discover. Cook.'],
+    ['/login', 'Welcome back', 'Share. Discover. Cook.'],
     ['/register', 'Create account', 'Your recipes deserve a table.'],
-  ])('renders the auth-layout placeholder for %s', (path, heading, tagline) => {
+  ])('renders the auth layout for %s', async (path, heading, tagline) => {
     renderRoute(path);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: heading }),
+      await screen.findByRole('heading', { level: 1, name: heading }),
     ).toBeInTheDocument();
     expect(screen.getByText(tagline)).toBeInTheDocument();
     expect(

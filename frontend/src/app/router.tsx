@@ -3,6 +3,7 @@ import { AuthLayout } from '../components/layout/AuthLayout';
 import { MainLayout } from '../components/layout/MainLayout';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { RegisterPage } from '../features/auth/pages/RegisterPage';
+import { GuestOnly } from '../features/auth/guards';
 import { MyKitchenPage } from '../features/dashboard/pages/MyKitchenPage';
 import { BrowsePage } from '../features/recipes/pages/BrowsePage';
 import { HomePage } from '../features/recipes/pages/HomePage';
@@ -24,7 +25,7 @@ export const routes = [
     ],
   },
   {
-    element: <AuthLayout />,
+    element: <GuestOnly><AuthLayout /></GuestOnly>,
     children: [
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
