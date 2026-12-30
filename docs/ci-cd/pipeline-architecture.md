@@ -78,7 +78,7 @@ the check name.
 |---|---|---|
 | `lint.yml` | actionlint, Checkstyle, ESLint, TypeScript, ShellCheck, Compose config validation | Any tool or validation failure |
 | `sast.yml` | Pinned Semgrep CE and the reviewed local rules | Scanner error or an ERROR-severity finding |
-| `sca.yml` | Trivy filesystem scan of resolved backend/frontend dependencies, including development dependencies | Scanner, database, or report failure; dependency findings are retained and report-only |
+| `sca.yml` | Maven Wrapper resolves backend dependencies; Trivy offline-scans backend/frontend dependencies, including development dependencies | Dependency resolution, scanner/database, or report failure; vulnerability findings are report-only |
 | `secrets.yml` | Redacted Gitleaks scan of reachable history and checked-out files | Scanner failure or any secret finding |
 | `unit-tests.yml` | Backend non-integration tests and frontend Vitest coverage | Test or report failure |
 | `integration-tests.yml` | Backend integration tests with isolated job-managed PostgreSQL | Database bootstrap, connectivity, or test failure |
@@ -111,7 +111,10 @@ pulled by immutable digest in the scanning job. No registry push occurs.
   blocking SAST result.
 - Trivy dependency and image vulnerability findings remain report-only as
   approved. A missing/stale scanner database, scanner failure, or missing
-  report is not report-only. Trivy image secret findings block.
+  report is not report-only. The SCA job resolves Maven dependencies first and
+  uses Trivy's offline dependency scan to avoid Maven Central lookup bursts;
+  Trivy still updates its vulnerability database. Trivy image secret findings
+  block.
 - Test credentials are synthetic and limited to the disposable job PostgreSQL
   service. No persistent database, production environment, or deployment is
   accessed.

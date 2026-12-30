@@ -16,6 +16,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        with:
+          distribution: temurin
+          java-version: 21.0.13+2
+      - name: Resolve Maven dependencies for offline scanning
+        run: ./backend/mvnw -B -f backend/pom.xml dependency:go-offline
       - name: Install checksum-verified Trivy
         env:
           TRIVY_URL: https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
@@ -29,10 +35,10 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Scan resolved backend and frontend dependencies
         run: |
-          trivy fs --scanners vuln --include-dev-deps --exit-code 0 \
+          trivy fs --scanners vuln --include-dev-deps --offline-scan --exit-code 0 \
             --format json --output "$RUNNER_TEMP/dependencies.json" .
           test -s "$RUNNER_TEMP/dependencies.json"
-          trivy fs --scanners vuln --include-dev-deps --exit-code 0 \
+          trivy fs --scanners vuln --include-dev-deps --offline-scan --exit-code 0 \
             --format cyclonedx --output "$RUNNER_TEMP/dependencies.cdx.json" .
           test -s "$RUNNER_TEMP/dependencies.cdx.json"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

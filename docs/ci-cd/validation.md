@@ -15,8 +15,10 @@ Checkstyle, SpotBugs, and ShellCheck directly from YAML-defined jobs.
 - **SAST:** Semgrep CE with the repository's local rule file. Tool errors and
   ERROR findings fail the gate.
 - **SCA:** Trivy scans backend and frontend dependency manifests including
-  development dependencies. Vulnerability findings are report-only; scan
-  errors and missing output fail.
+  development dependencies. The Maven Wrapper resolves dependencies first;
+  Trivy uses offline dependency identification to avoid Maven Central
+  rate-limit failures. Vulnerability findings are report-only; resolution,
+  scan errors, and missing output fail.
 - **Secrets:** Gitleaks scans fetched Git history and working files with
   redaction enabled. Findings fail the gate.
 - **Tests:** unit tests and PostgreSQL-backed integration tests run as
