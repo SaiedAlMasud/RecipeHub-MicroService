@@ -35,22 +35,21 @@ RUN java -Djarmode=tools -jar /workspace/app.jar extract --layers --destination 
 
 # Final stage: minimal JRE runtime, non-root user, layered application.
 FROM ${JRE_IMAGE} AS runtime
-ARG SERVICE_PORT=8081
-
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system recipehub \
-    && useradd --system --gid recipehub --home-dir /app --shell /usr/sbin/nologin recipehub
+    && groupadd --system --gid 10001 recipehub \
+    && useradd --uid 10001 --gid recipehub --home-dir /app --shell /usr/sbin/nologin recipehub
 
 WORKDIR /app
 
 # Least frequently changed layers first; only application changes per code edit.
-COPY --from=layers --chown=recipehub:recipehub /workspace/extracted/dependencies/ ./
-COPY --from=layers --chown=recipehub:recipehub /workspace/extracted/spring-boot-loader/ ./
-COPY --from=layers --chown=recipehub:recipehub /workspace/extracted/snapshot-dependencies/ ./
-COPY --from=layers --chown=recipehub:recipehub /workspace/extracted/application/ ./
+COPY --link --from=layers --chown=10001:10001 /workspace/extracted/dependencies/ ./
+COPY --link --from=layers --chown=10001:10001 /workspace/extracted/spring-boot-loader/ ./
+COPY --link --from=layers --chown=10001:10001 /workspace/extracted/snapshot-dependencies/ ./
+COPY --link --from=layers --chown=10001:10001 /workspace/extracted/application/ ./
 
+ARG SERVICE_PORT=8081
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError" \
     HEALTHCHECK_PORT=${SERVICE_PORT}
 

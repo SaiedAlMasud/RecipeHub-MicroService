@@ -1,7 +1,6 @@
-.git
-.env
-.env.*
-secrets
+**/.git
+**/.env*
+**/secrets
 **/target
 **/*.log
 .idea
