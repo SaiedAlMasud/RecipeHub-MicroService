@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, PropsWithChildren, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, PropsWithChildren, ReactNode, Ref } from 'react';
 
 export type ButtonVariant = 'dark' | 'accent' | 'outline' | 'icon' | 'text';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -13,6 +13,7 @@ export interface ButtonProps
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   fullWidth?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 const baseClass =
@@ -47,6 +48,7 @@ export function Button({
   leftIcon,
   rightIcon,
   fullWidth = false,
+  ref,
   disabled,
   className = '',
   children,
@@ -76,6 +78,7 @@ export function Button({
   return (
     <button
       {...rest}
+      ref={ref}
       type={type}
       className={classes}
       disabled={isDisabled}

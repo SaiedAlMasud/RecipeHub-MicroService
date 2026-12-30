@@ -1,4 +1,5 @@
 import { Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../../features/auth/AuthContext';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader, type HeaderActiveRoute } from './SiteHeader';
 
@@ -12,10 +13,11 @@ function resolveActiveRoute(pathname: string): HeaderActiveRoute {
 export function MainLayout() {
   const { pathname } = useLocation();
   const active = resolveActiveRoute(pathname);
+  const { status, user } = useAuth();
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">
-      <SiteHeader user={false} active={active} />
+      <SiteHeader user={status === 'authenticated'} profile={user} active={active} />
       <main className="flex-1">
         <Outlet />
       </main>

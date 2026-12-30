@@ -5,7 +5,7 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
-import type { LoginInput, RegisterInput, UserProfile } from '../../types/api';
+import type { LoginInput, RegisterInput, UpdateProfileInput, UserProfile } from '../../types/api';
 import { authApi } from './api/authApi';
 import { tokenStore } from '../../lib/tokenStore';
 import {
@@ -25,6 +25,8 @@ export interface AuthContextValue {
   logoutAll(): Promise<void>;
   refresh(): Promise<boolean>;
   changePassword(currentPassword: string, newPassword: string): Promise<void>;
+  updateProfile(input: UpdateProfileInput): Promise<UserProfile>;
+  clearSession(): void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -76,6 +78,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setStatus('authenticated');
   };
 
+  const clearSession = () => {
+    clearAuthSession();
+    setUser(null);
+    setStatus('guest');
+  };
+
   const value: AuthContextValue = {
     status,
     user,
@@ -93,18 +101,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
       } catch {
         // Logout always clears local state, even if the server is unreachable.
       } finally {
-        clearAuthSession();
-        setUser(null);
-        setStatus('guest');
+        clearSession();
       }
     },
     async logoutAll() {
       try {
         await authApi.logoutAll();
       } finally {
-        clearAuthSession();
-        setUser(null);
-        setStatus('guest');
+        clearSession();
       }
     },
     async refresh() {
@@ -119,10 +123,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
     },
     async changePassword(currentPassword, newPassword) {
       await authApi.changePassword(currentPassword, newPassword);
-      clearAuthSession();
-      setUser(null);
-      setStatus('guest');
+      clearSession();
     },
+    async updateProfile(input) {
+      const profile = await authApi.updateMe(input);
+      setUser(profile);
+      return profile;
+    },
+    clearSession,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

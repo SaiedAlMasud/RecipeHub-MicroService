@@ -35,7 +35,6 @@ describe('application routes', () => {
     ['/recipes', 'Browse recipes'],
     ['/recipes/example-id', 'Recipe details'],
     ['/recipes/new', 'Add a recipe'],
-    ['/dashboard', 'My kitchen'],
   ])('renders the main-layout placeholder for %s', (path, heading) => {
     renderRoute(path);
 
@@ -62,6 +61,14 @@ describe('application routes', () => {
       screen.queryByRole('navigation', { name: 'Primary navigation' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+  });
+
+  it('redirects guests from the protected dashboard to login', async () => {
+    renderRoute('/dashboard');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Welcome back' }),
+    ).toBeInTheDocument();
   });
 
   it('renders the not-found page inside the main layout and links home', async () => {

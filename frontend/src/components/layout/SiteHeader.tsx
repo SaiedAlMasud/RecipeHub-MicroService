@@ -1,10 +1,13 @@
 import { Link } from 'react-router-dom';
+import type { UserProfile } from '../../types/api';
+import { Avatar } from '../ui/Avatar';
 import { Logo } from '../ui/Logo';
 
 export type HeaderActiveRoute = 'home' | 'recipes' | 'kitchen' | 'none';
 
 interface SiteHeaderProps {
   user?: boolean;
+  profile?: UserProfile | null;
   active?: HeaderActiveRoute;
 }
 
@@ -13,7 +16,11 @@ const activeLinkClass =
 const inactiveLinkClass =
   'inline-flex min-h-11 items-center px-0 py-3.5 text-ink opacity-75 hover:opacity-100';
 
-export function SiteHeader({ user = false, active = 'none' }: SiteHeaderProps) {
+export function SiteHeader({
+  user = false,
+  profile = null,
+  active = 'none',
+}: SiteHeaderProps) {
   const linkClass = (route: HeaderActiveRoute) =>
     active === route ? activeLinkClass : inactiveLinkClass;
 
@@ -90,24 +97,33 @@ export function SiteHeader({ user = false, active = 'none' }: SiteHeaderProps) {
                 New recipe
               </Link>
               <Link
-                to="/dashboard"
+                to="/dashboard/profile"
                 aria-label="Your account"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-ink"
+                title={profile?.displayName ?? 'Your account'}
+                className="inline-flex h-11 w-11 items-center justify-center overflow-hidden rounded-full border border-line bg-surface text-ink"
               >
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
-                </svg>
+                {profile ? (
+                  <Avatar
+                    src={profile.avatarUrl}
+                    name={profile.displayName}
+                    size="sm"
+                  />
+                ) : (
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+                  </svg>
+                )}
               </Link>
             </>
           )}

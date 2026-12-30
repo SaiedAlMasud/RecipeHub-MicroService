@@ -3,7 +3,9 @@ import { AuthLayout } from '../components/layout/AuthLayout';
 import { MainLayout } from '../components/layout/MainLayout';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { RegisterPage } from '../features/auth/pages/RegisterPage';
-import { GuestOnly } from '../features/auth/guards';
+import { GuestOnly, RequireAuth } from '../features/auth/guards';
+import { EditProfilePage } from '../features/profile/pages/EditProfilePage';
+import { ProfilePage } from '../features/profile/pages/ProfilePage';
 import { MyKitchenPage } from '../features/dashboard/pages/MyKitchenPage';
 import { BrowsePage } from '../features/recipes/pages/BrowsePage';
 import { HomePage } from '../features/recipes/pages/HomePage';
@@ -20,7 +22,23 @@ export const routes = [
       { path: 'recipes', element: <BrowsePage /> },
       { path: 'recipes/new', element: <RecipeFormPage /> },
       { path: 'recipes/:id', element: <RecipeDetailPage /> },
-      { path: 'dashboard', element: <MyKitchenPage /> },
+      { path: 'dashboard', element: <RequireAuth><MyKitchenPage /></RequireAuth> },
+      {
+        path: 'dashboard/profile',
+        element: (
+          <RequireAuth>
+            <ProfilePage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'dashboard/profile/edit',
+        element: (
+          <RequireAuth>
+            <EditProfilePage />
+          </RequireAuth>
+        ),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
