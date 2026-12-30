@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -44,6 +45,7 @@ import static org.mockito.Mockito.verify;
 @ActiveProfiles("test")
 @Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class})
 @ExtendWith(OutputCaptureExtension.class)
+@Tag("integration")
 class LoginTests {
 
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";

@@ -22,6 +22,7 @@ import com.recipehub.auth.throttle.LoginThrottleBucketType;
 import com.recipehub.auth.throttle.LoginThrottleHasher;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,6 +45,7 @@ import static org.mockito.Mockito.verify;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class})
+@Tag("integration")
 class LoginThrottleTests {
 
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";

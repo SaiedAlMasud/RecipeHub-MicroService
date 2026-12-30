@@ -27,6 +27,7 @@ import com.recipehub.auth.jwt.AuthJwtProperties;
 import com.recipehub.auth.jwt.JwtKeyMaterial;
 import com.recipehub.auth.security.SecurityTestConfig;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class, SecurityTestConfig.class})
+@Tag("integration")
 class JwtValidationHttpTests {
 
     private static final String HMAC_SECRET = "01234567890123456789012345678901";
