@@ -1,0 +1,172 @@
+x-backend: &backend
+  networks: [services]
+  environment: &backend-environment
+    SERVER_ADDRESS: 0.0.0.0
+    SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+      - auth_db_password
+      - recipe_db_password
+      - interaction_db_password
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./database/setup-local-postgresql.sql:/opt/recipehub/setup-local-postgresql.sql:ro
+      - ./infrastructure/docker/postgres/10-setup.sh:/docker-entrypoint-initdb.d/10-setup.sh:ro
+    networks: [services]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, postgres]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  auth-service:
+    <<: *backend
+    build:
+      context: ./backend
+      args:
+        SERVICE: auth-service
+        SERVICE_PORT: "8081"
+    environment:
+      <<: *backend-environment
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      AUTH_DB_USERNAME: recipehub_auth
+      AUTH_JWT_PRIVATE_KEY_PATH: /run/recipehub/private-key.pem
+      AUTH_JWT_PUBLIC_JWKS_PATH: /run/recipehub/public-jwks.json
+      AUTH_ALLOWED_ORIGINS: ${RECIPEHUB_DOCKER_ORIGIN:-http://localhost:5173}
+      AUTH_REFRESH_COOKIE_SECURE: ${AUTH_REFRESH_COOKIE_SECURE:-false}
+    secrets:
+      - source: auth_db_password
+        target: spring.datasource.password
+      - source: internal_api_key
+        target: internal.api-key
+      - source: auth_throttle_secret
+        target: auth.throttle.hmac-secret
+      - source: private_key
+        target: /run/recipehub/private-key.pem
+      - source: public_jwks
+        target: /run/recipehub/public-jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  recipe-service:
+    <<: *backend
+    build:
+      context: ./backend
+      args:
+        SERVICE: recipe-service
+        SERVICE_PORT: "8082"
+    environment:
+      <<: *backend-environment
+      RECIPE_DB_URL: jdbc:postgresql://postgres:5432/recipe_db
+      RECIPE_DB_USERNAME: recipehub_recipe
+      RECIPE_AUTH_SERVICE_URL: http://auth-service:8081
+      RECIPE_JWT_PUBLIC_JWKS_PATH: /run/recipehub/public-jwks.json
+    secrets:
+      - source: recipe_db_password
+        target: spring.datasource.password
+      - source: internal_api_key
+        target: internal.api-key
+      - source: public_jwks
+        target: /run/recipehub/public-jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  interaction-service:
+    <<: *backend
+    build:
+      context: ./backend
+      args:
+        SERVICE: interaction-service
+        SERVICE_PORT: "8083"
+    environment:
+      <<: *backend-environment
+      INTERACTION_DB_URL: jdbc:postgresql://postgres:5432/interaction_db
+      INTERACTION_DB_USERNAME: recipehub_interaction
+      INTERACTION_RECIPE_SERVICE_URL: http://recipe-service:8082
+      INTERACTION_JWT_PUBLIC_JWKS_PATH: /run/recipehub/public-jwks.json
+    secrets:
+      - source: interaction_db_password
+        target: spring.datasource.password
+      - source: internal_api_key
+        target: internal.api-key
+      - source: public_jwks
+        target: /run/recipehub/public-jwks.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gateway:
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    command: [sh, /etc/nginx/start-gateway.sh]
+    environment:
+      RECIPEHUB_DOCKER_ORIGIN: ${RECIPEHUB_DOCKER_ORIGIN:-http://localhost:5173}
+    volumes:
+      - ./infrastructure/docker/nginx/start-gateway.sh:/etc/nginx/start-gateway.sh:ro
+      - ./infrastructure/docker/nginx/nginx.conf.template:/etc/nginx/nginx.conf.template:ro
+      - ./infrastructure/docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./infrastructure/nginx/snippets:/etc/nginx/snippets:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks: [edge, services]
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      recipe-service:
+        condition: service_healthy
+      interaction-service:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:5173:80"
+    networks: [edge]
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+networks:
+  services:
+    internal: true
+  edge:
+
+volumes:
+  postgres-data:
+
+secrets:
+  postgres_password:
+    file: ${RECIPEHUB_DOCKER_STATE:-./.recipehub-docker}/postgres-password
+  auth_db_password:
+    file: ${RECIPEHUB_DOCKER_STATE:-./.recipehub-docker}/auth-db-password
+  recipe_db_password:
+    file: ${RECIPEHUB_DOCKER_STATE:-./.recipehub-docker}/recipe-db-password
+  interaction_db_password:
+    file: ${RECIPEHUB_DOCKER_STATE:-./.recipehub-docker}/interaction-db-password
+  internal_api_key:
+    file: ${RECIPEHUB_DOCKER_STATE:-./.recipehub-docker}/internal-api-key
+  auth_throttle_secret:
+    file: ${RECIPEHUB_DOCKER_STATE:-./.recipehub-docker}/auth-throttle-secret
+  private_key:
+    file: ${RECIPEHUB_DOCKER_STATE:-./.recipehub-docker}/private-key.pem
+  public_jwks:
+    file: ${RECIPEHUB_DOCKER_STATE:-./.recipehub-docker}/public-jwks.json
