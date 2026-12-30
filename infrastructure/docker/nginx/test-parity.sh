@@ -15,6 +15,7 @@ diff -u "$LOCAL/conf.d/recipehub.conf" <(
         "$DOCKER/conf.d/recipehub.conf"
 )
 diff -u "$LOCAL/nginx.conf" <(
+    # shellcheck disable=SC2016 # Match the literal template placeholder.
     sed -e '/^    resolver 127[.]0[.]0[.]11 valid=5s ipv6=off;$/d' \
         -e 's|/var/run/nginx.pid|logs/nginx.pid|' \
         -e 's|/dev/stderr|logs/error.log|' \

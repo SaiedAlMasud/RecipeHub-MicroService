@@ -1,7 +1,6 @@
 package com.recipehub.auth.jwt;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;

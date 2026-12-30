@@ -308,6 +308,8 @@ no formatter dependency:
 
 ## Verification
 
+See the [local CI validation guide](docs/ci-cd/validation.md) for the lint, code quality, and security gates.
+
 From the repository root, with `.env` configured and local PostgreSQL prepared:
 
 ```bash

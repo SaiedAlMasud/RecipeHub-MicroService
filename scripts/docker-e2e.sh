@@ -47,7 +47,9 @@ COMPOSE_READY=1
 ORIGIN="$RECIPEHUB_DOCKER_ORIGIN"
 BODY_FILE="$TMP_DIR/body.json"
 HEADER_FILE="$TMP_DIR/headers.txt"
+# shellcheck disable=SC2034 # Used by the sourced HTTP assertions.
 COOKIE_JAR="$TMP_DIR/cookies.txt"
+# shellcheck disable=SC2034 # Used by the sourced HTTP assertions.
 OLD_COOKIE_JAR="$TMP_DIR/old-cookies.txt"
 
 fail() {

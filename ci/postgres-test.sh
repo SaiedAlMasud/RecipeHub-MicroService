@@ -43,6 +43,7 @@ monotonic_ms() {
     python3 -I -c 'import time; print(time.monotonic_ns() // 1_000_000)'
 }
 
+# shellcheck disable=SC2329 # Registered as the EXIT trap below.
 cleanup() {
     local status=$?
     trap - EXIT

@@ -7,6 +7,7 @@ if ! printf '%s\n' "$RECIPEHUB_DOCKER_ORIGIN" | grep -Eq '^https?://[A-Za-z0-9.-
     exit 1
 fi
 
+# shellcheck disable=SC2016 # envsubst requires the literal variable name.
 envsubst '${RECIPEHUB_DOCKER_ORIGIN}' \
     < /etc/nginx/nginx.conf.template > /etc/nginx/nginx.conf
 exec nginx -g 'daemon off;'

@@ -40,7 +40,7 @@ private_key_begin="-----BEGIN "
 private_key_end="PRIVATE KEY-----"
 # PEM labels are contiguous. A wildcard also matches Java string fragments
 # concatenated at runtime for the parser and its synthetic test fixtures.
-if git grep -I -E -e "$private_key_begin[[:alnum:][:blank:]-]*$private_key_end" -- . >/dev/null; then
+if git grep -I -E -e "${private_key_begin}[[:alnum:][:blank:]-]*$private_key_end" -- . >/dev/null; then
     echo "ERROR: private-key markers found in tracked files" >&2
     exit 1
 else

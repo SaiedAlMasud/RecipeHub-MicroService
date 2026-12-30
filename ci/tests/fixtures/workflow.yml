@@ -1,0 +1,7 @@
+name: Synthetic local validation
+on: workflow_dispatch
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: printf '%s\n' fixture
