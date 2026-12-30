@@ -22,7 +22,7 @@ import static org.mockito.BDDMockito.given;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
-@Import({TestDatabaseConfig.class, TestJwtConfig.class})
+@Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class})
 class RegistrationRollbackTests {
 
     @Autowired
@@ -36,7 +36,7 @@ class RegistrationRollbackTests {
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("TRUNCATE TABLE refresh_tokens, refresh_token_families, user_roles, users");
+        jdbc.execute("TRUNCATE TABLE login_throttle_buckets, refresh_tokens, refresh_token_families, user_roles, users");
         given(refreshTokenRepository.saveAndFlush(any(RefreshToken.class)))
                 .willThrow(new DataAccessResourceFailureException("forced failure"));
     }

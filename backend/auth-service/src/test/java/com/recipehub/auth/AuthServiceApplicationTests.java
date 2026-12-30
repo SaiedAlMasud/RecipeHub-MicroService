@@ -7,7 +7,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({TestDatabaseConfig.class, TestJwtConfig.class})
+@Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class})
 class AuthServiceApplicationTests {
 
     @Test

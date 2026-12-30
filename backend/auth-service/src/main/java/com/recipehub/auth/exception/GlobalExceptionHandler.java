@@ -11,6 +11,7 @@ import com.recipehub.auth.refresh.InvalidRefreshTokenException;
 import com.recipehub.auth.refresh.RefreshConflictException;
 import com.recipehub.auth.refresh.RefreshTokenReusedException;
 import com.recipehub.auth.registration.DuplicateEmailException;
+import com.recipehub.auth.throttle.RateLimitedException;
 import com.recipehub.auth.token.RefreshCookieWriter;
 
 import org.slf4j.Logger;
@@ -108,6 +109,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             InvalidCredentialsException exception, WebRequest request) {
         return error(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password",
                 List.of(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler(RateLimitedException.class)
+    ResponseEntity<Object> handleRateLimited(
+            RateLimitedException exception, WebRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER,
+                Long.toString(exception.getRetryAfterSeconds()));
+        return error(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests",
+                List.of(), headers, request);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

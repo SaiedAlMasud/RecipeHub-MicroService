@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import({TestDatabaseConfig.class, TestJwtConfig.class})
+@Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class})
 class AuthServiceHealthTests {
 
     @Value("${local.server.port}")

@@ -1,11 +1,13 @@
 package com.recipehub.auth.registration;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 
 import com.recipehub.auth.login.LoginRequest;
 import com.recipehub.auth.login.LoginResult;
 import com.recipehub.auth.login.LoginService;
+import com.recipehub.auth.throttle.ClientIpResolver;
 import com.recipehub.auth.token.RefreshCookieWriter;
 
 import org.springframework.http.HttpHeaders;
@@ -23,14 +25,17 @@ public class AuthController {
 
     private final RegistrationService registrationService;
     private final LoginService loginService;
+    private final ClientIpResolver clientIpResolver;
     private final RefreshCookieWriter refreshCookieWriter;
 
     public AuthController(
             RegistrationService registrationService,
             LoginService loginService,
+            ClientIpResolver clientIpResolver,
             RefreshCookieWriter refreshCookieWriter) {
         this.registrationService = registrationService;
         this.loginService = loginService;
+        this.clientIpResolver = clientIpResolver;
         this.refreshCookieWriter = refreshCookieWriter;
     }
 
@@ -57,8 +62,10 @@ public class AuthController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<AuthResponse> login(
             @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest,
             HttpServletResponse response) {
-        LoginResult result = loginService.login(request);
+        LoginResult result = loginService.login(
+                request, clientIpResolver.resolve(httpRequest));
         refreshCookieWriter.writeRefreshCookie(
                 response,
                 result.refreshToken(),

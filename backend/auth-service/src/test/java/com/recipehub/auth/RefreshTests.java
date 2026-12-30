@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import({TestDatabaseConfig.class, TestJwtConfig.class})
+@Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class})
 @ExtendWith(OutputCaptureExtension.class)
 class RefreshTests {
 
@@ -68,7 +68,7 @@ class RefreshTests {
 
     @BeforeEach
     void clearAuthData() {
-        jdbc.execute("TRUNCATE TABLE refresh_tokens, refresh_token_families, user_roles, users");
+        jdbc.execute("TRUNCATE TABLE login_throttle_buckets, refresh_tokens, refresh_token_families, user_roles, users");
     }
 
     @Test

@@ -10,6 +10,8 @@ import com.recipehub.auth.jwt.AuthJwtProperties;
 import com.recipehub.auth.jwt.TokenIssuer;
 import com.recipehub.auth.registration.AuthResponse;
 import com.recipehub.auth.registration.UserProfileResponse;
+import com.recipehub.auth.throttle.LoginThrottleKeys;
+import com.recipehub.auth.throttle.LoginThrottleService;
 import com.recipehub.auth.token.IssuedRefreshToken;
 import com.recipehub.auth.token.RefreshTokenService;
 import com.recipehub.auth.user.Role;
@@ -31,6 +33,7 @@ public class LoginService {
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
     private final AuthJwtProperties jwtProperties;
+    private final LoginThrottleService loginThrottleService;
     private final String dummyPasswordHash;
 
     public LoginService(
@@ -39,27 +42,36 @@ public class LoginService {
             RefreshTokenService refreshTokenService,
             PasswordEncoder passwordEncoder,
             TokenIssuer tokenIssuer,
-            AuthJwtProperties jwtProperties) {
+            AuthJwtProperties jwtProperties,
+            LoginThrottleService loginThrottleService) {
         this.userRepository = userRepository;
         this.userRoleRepository = userRoleRepository;
         this.refreshTokenService = refreshTokenService;
         this.passwordEncoder = passwordEncoder;
         this.tokenIssuer = tokenIssuer;
         this.jwtProperties = jwtProperties;
+        this.loginThrottleService = loginThrottleService;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional
-    public LoginResult login(LoginRequest request) {
+    @Transactional(noRollbackFor = InvalidCredentialsException.class)
+    public LoginResult login(LoginRequest request, String clientIp) {
         Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(clientIp, "clientIp");
+        LoginThrottleKeys throttleKeys =
+                loginThrottleService.keysFor(request.email(), clientIp);
+        loginThrottleService.checkBlocked(throttleKeys);
+
         User user = userRepository.findByEmail(request.email()).orElse(null);
         String storedHash = user == null ? dummyPasswordHash : user.getPasswordHash();
         boolean passwordMatches = passwordEncoder.matches(request.password(), storedHash);
         if (user == null || !user.isEnabled() || !passwordMatches) {
+            loginThrottleService.recordFailure(throttleKeys, Instant.now());
             throw new InvalidCredentialsException();
         }
 
         Instant now = Instant.now();
+        loginThrottleService.resetAfterSuccess(throttleKeys, now);
         user.markLoggedIn(now);
         if (passwordEncoder.upgradeEncoding(storedHash)) {
             user.updatePasswordHash(passwordEncoder.encode(request.password()), now);

@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
-@Import({TestDatabaseConfig.class, TestJwtConfig.class})
+@Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class})
 class AuthSchemaIntegrationTest {
 
     @Autowired
@@ -49,7 +49,7 @@ class AuthSchemaIntegrationTest {
 
     @BeforeEach
     void clearAuthData() {
-        jdbc.execute("TRUNCATE TABLE refresh_tokens, refresh_token_families, user_roles, users");
+        jdbc.execute("TRUNCATE TABLE login_throttle_buckets, refresh_tokens, refresh_token_families, user_roles, users");
     }
 
     @Test
@@ -59,11 +59,13 @@ class AuthSchemaIntegrationTest {
                 FROM information_schema.tables
                 WHERE table_schema = current_schema()
                   AND table_name IN ('users', 'user_roles',
-                                     'refresh_token_families', 'refresh_tokens')
+                                     'refresh_token_families', 'refresh_tokens',
+                                     'login_throttle_buckets')
                 """, String.class);
 
         assertThat(tables).containsExactlyInAnyOrder(
-                "users", "user_roles", "refresh_token_families", "refresh_tokens");
+                "users", "user_roles", "refresh_token_families", "refresh_tokens",
+                "login_throttle_buckets");
 
         List<String> indexes = jdbc.queryForList("""
                 SELECT indexname
@@ -75,7 +77,8 @@ class AuthSchemaIntegrationTest {
                                     'idx_refresh_token_families_expires_at',
                                     'uq_refresh_tokens_token_hash',
                                     'idx_refresh_tokens_family_id',
-                                    'idx_refresh_tokens_expires_at')
+                                    'idx_refresh_tokens_expires_at',
+                                    'idx_login_throttle_buckets_window_started_at')
                 """, String.class);
 
         assertThat(indexes).containsExactlyInAnyOrder(
@@ -85,7 +88,41 @@ class AuthSchemaIntegrationTest {
                 "idx_refresh_token_families_expires_at",
                 "uq_refresh_tokens_token_hash",
                 "idx_refresh_tokens_family_id",
-                "idx_refresh_tokens_expires_at");
+                "idx_refresh_tokens_expires_at",
+                "idx_login_throttle_buckets_window_started_at");
+    }
+
+    @Test
+    void loginThrottleTableEnforcesBucketConstraints() {
+        jdbc.update("""
+                INSERT INTO login_throttle_buckets
+                    (bucket_type, key_hash, window_started_at, failure_count)
+                VALUES ('EMAIL', ?, now(), 1)
+                """, "a".repeat(64));
+
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO login_throttle_buckets
+                    (bucket_type, key_hash, window_started_at, failure_count)
+                VALUES ('UNKNOWN', ?, now(), 1)
+                """, "b".repeat(64)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_login_throttle_buckets_type");
+
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO login_throttle_buckets
+                    (bucket_type, key_hash, window_started_at, failure_count)
+                VALUES ('IP', 'not-a-hmac-hash', now(), 1)
+                """))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_login_throttle_buckets_key_hash");
+
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO login_throttle_buckets
+                    (bucket_type, key_hash, window_started_at, failure_count)
+                VALUES ('IP', ?, now(), 0)
+                """, "c".repeat(64)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_login_throttle_buckets_failure_count");
     }
 
     @Test

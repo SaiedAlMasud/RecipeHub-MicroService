@@ -73,6 +73,8 @@ cp .env.example .env
 - `AUTH_DB_URL`, `AUTH_DB_USERNAME`, `AUTH_DB_PASSWORD`
 - `AUTH_TEST_DB_URL`, `AUTH_TEST_DB_USERNAME`, `AUTH_TEST_DB_PASSWORD`
 - `AUTH_JWT_PRIVATE_KEY_PATH`, `AUTH_JWT_PUBLIC_JWKS_PATH`
+- `AUTH_ALLOWED_ORIGINS`
+- `AUTH_THROTTLE_HMAC_SECRET`
 - `RECIPE_DB_URL`, `RECIPE_DB_USERNAME`, `RECIPE_DB_PASSWORD`
 - `RECIPE_TEST_DB_URL`, `RECIPE_TEST_DB_USERNAME`, `RECIPE_TEST_DB_PASSWORD`
 - `RECIPE_JWT_PUBLIC_JWKS_PATH`
@@ -197,6 +199,11 @@ corresponding `INTERACTION_JWT_*` variables.
 State-changing `auth-service` requests require an exact allowed `Origin`. The
 default local allowed origin is `http://localhost:5173`; override it with
 `AUTH_ALLOWED_ORIGINS` (comma-separated) when the frontend origin differs.
+
+Login throttling stores only HMAC-SHA-256 bucket identifiers, never raw emails
+or IP addresses. `AUTH_THROTTLE_HMAC_SECRET` is a separate required secret for
+`auth-service` startup; use a randomly generated value distinct from database
+passwords and JWT keys. Automated tests generate an ephemeral test secret.
 
 ## Nginx API Gateway
 

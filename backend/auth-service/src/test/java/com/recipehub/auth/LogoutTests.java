@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import({TestDatabaseConfig.class, TestJwtConfig.class, SecurityTestConfig.class})
+@Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class, SecurityTestConfig.class})
 class LogoutTests {
 
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";
@@ -63,7 +63,7 @@ class LogoutTests {
 
     @BeforeEach
     void clearAuthData() {
-        jdbc.execute("TRUNCATE TABLE refresh_tokens, refresh_token_families, user_roles, users");
+        jdbc.execute("TRUNCATE TABLE login_throttle_buckets, refresh_tokens, refresh_token_families, user_roles, users");
     }
 
     @Test

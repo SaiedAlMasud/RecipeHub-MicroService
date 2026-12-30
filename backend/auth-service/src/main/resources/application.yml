@@ -30,6 +30,8 @@ auth:
     token-ttl: 7d
     family-ttl: 30d
     cookie-secure: ${AUTH_REFRESH_COOKIE_SECURE:true}
+  throttle:
+    hmac-secret: ${AUTH_THROTTLE_HMAC_SECRET:}
 
 server:
   address: 127.0.0.1
