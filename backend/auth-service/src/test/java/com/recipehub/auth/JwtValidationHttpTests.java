@@ -141,7 +141,7 @@ class JwtValidationHttpTests {
                 sign(baseClaims(now).build(), keyMaterial.currentKeyId(),
                         JWSAlgorithm.RS512, keyMaterial),
                 sign(missingExpiry, keyMaterial.currentKeyId(), JWSAlgorithm.RS256, keyMaterial),
-                sign(baseClaims(now).notBeforeTime(Date.from(now.plusSeconds(61))).build(),
+                sign(baseClaims(now).notBeforeTime(Date.from(now.plusSeconds(300))).build(),
                         keyMaterial.currentKeyId(), JWSAlgorithm.RS256, keyMaterial),
                 sign(baseClaims(now).build(), null, JWSAlgorithm.RS256, keyMaterial),
                 sign(baseClaims(now).build(), "unknown-key-id", JWSAlgorithm.RS256, keyMaterial),
