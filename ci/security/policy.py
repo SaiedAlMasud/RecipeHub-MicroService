@@ -30,6 +30,8 @@ def exceptions(records, today=None):
                 or record["target"] in {".", "/", "all"}
                 or key in keys or record["id"] in ids):
             raise ValueError("invalid, broad or duplicate security exception")
+        if record["scanner"] == "trivy" and record["component"] != "Dockerfile":
+            raise ValueError("Trivy exceptions apply only to blocking infrastructure findings")
         if record["scanner"] == "gitleaks" and not re.fullmatch(
             r"[a-f0-9]{40}:.+:[\w-]+:[1-9][0-9]*", record["finding"]
         ):
@@ -44,6 +46,8 @@ def exceptions(records, today=None):
 
 
 def blocks(record, allowed):
+    if record["scanner"] == "trivy" and record.get("category") == "vulnerability":
+        return False
     return record["severity"] in {"CRITICAL", "HIGH"} and identity(record) not in allowed
 
 

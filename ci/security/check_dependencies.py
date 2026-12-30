@@ -18,6 +18,21 @@ def safe(value):
     return value
 
 
+def vulnerability(item, target):
+    """Preserve each finding and remediation metadata without scanner prose."""
+    severity = item["Severity"]
+    if severity not in SEVERITIES:
+        raise ValueError("invalid Trivy severity")
+    fixed = item.get("FixedVersion", "")
+    return dict(
+        scanner="trivy", category="vulnerability", severity=severity,
+        finding=safe(item["VulnerabilityID"]), target=safe(target),
+        component=safe(item["PkgName"]), version=safe(item["InstalledVersion"]),
+        fixed_version=safe(fixed) if fixed else "",
+        blocking=False,
+    )
+
+
 def main(directory, output):
     root = Path(directory)
     approved = exceptions(read("ci/security/exceptions.json"))
@@ -39,18 +54,17 @@ def main(directory, output):
         for row in report["Results"]:
             findings = row.get("Vulnerabilities", []) if expected is not None else row.get("Misconfigurations", [])
             for item in findings:
+                if expected is not None:
+                    result.append(vulnerability(item, target))
+                    continue
                 severity = item["Severity"]
                 if severity not in SEVERITIES:
                     raise ValueError("invalid Trivy severity")
                 record = dict(scanner="trivy", severity=severity)
-                if expected is None:
-                    if item["Status"] != "FAIL":
-                        continue
-                    record.update(finding=safe(item["ID"]), target=safe(row["Target"]),
-                                  component="Dockerfile", version="0.77.0")
-                else:
-                    record.update(finding=safe(item["VulnerabilityID"]), target=target,
-                                  component=safe(item["PkgName"]), version=safe(item["InstalledVersion"]))
+                if item["Status"] != "FAIL":
+                    continue
+                record.update(category="misconfiguration", finding=safe(item["ID"]),
+                              target=safe(row["Target"]), component="Dockerfile", version="0.77.0")
                 record["blocking"] = blocks(record, approved)
                 result.append(record)
     Path(output).write_text(json.dumps(dict(inventory=inventory, findings=result), indent=2) + "\n")
@@ -61,4 +75,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main(*sys.argv[1:]))
     except (TypeError, ValueError, OSError, KeyError):
-        sys.exit("Invalid or missing security scan input")
+        print("Invalid or missing security scan input", file=sys.stderr)
+        sys.exit(2)

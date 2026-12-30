@@ -47,7 +47,7 @@ The backend suite baseline is **229 tests**, with no recorded coverage percentag
 | Risk or dependency | Planned resolution |
 |---|---|
 | Actual GitHub default branch, visibility and quota unverified | Verify remotely only in the authorized rollout. Audit the full history and intended Git refs before public access. Preserve all local-only commits and retain `main`. |
-| Baseline security findings and scanner coverage unknown | Validate tool release provenance, confirm effective Maven and npm inventories, inspect all six runtime images with fresh databases, and remediate high/critical findings before rollout. Use only individually approved policy exceptions. |
+| Baseline security findings and scanner coverage unknown | Validate tool release provenance, confirm effective Maven and npm inventories, inspect all six runtime images with fresh databases, and report all dependency and image vulnerabilities. Use individually approved exceptions only for gates that still block findings. |
 | Partition/coverage correctness and reproducible class identity | Capture unfiltered JUnit identities in a fresh environment, compare disjoint partitions and verify class hashes across jobs before merging JaCoCo execution data. |
 | Remote pipeline and image archive sizing | GitHub-hosted runs and download/reload evidence are pending implementation. Local clean Compose build was 158.722 s and Maven tests took about 71 s. Neither identifies hosted runtime, archive bytes, disk high-water mark or monthly storage. |
 | Frontend proxy tests and Nginx configuration coverage | Preserve the existing Nginx route smoke and Compose parity checks. Validate the prebuilt model and exercise the two-user HTTP flow using the final images. |

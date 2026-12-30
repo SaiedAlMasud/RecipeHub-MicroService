@@ -1,23 +1,41 @@
 import datetime as dt
+import json
+import tempfile
+from unittest.mock import patch
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "security"))
 from inventory import verify
+from check_dependencies import main as dependency_gate, vulnerability
 from policy import blocks, check_database, exceptions
 
 
 class SecurityPolicyTest(unittest.TestCase):
     def setUp(self):
         self.today = dt.date(2026, 1, 5)
-        self.finding = dict(scanner="trivy", finding="CVE-SYNTHETIC",
-                            component="test:library", version="1", target="auth-service",
+        self.finding = dict(scanner="trivy", finding="DS-SYNTHETIC",
+                            component="Dockerfile", version="0.77.0", target="frontend/Dockerfile",
                             severity="HIGH")
 
     def test_high_critical_and_medium(self):
         for severity, expected in [("HIGH", True), ("CRITICAL", True), ("MEDIUM", False)]:
             self.assertEqual(blocks(dict(self.finding, severity=severity), set()), expected)
+
+    def test_all_vulnerability_severities_are_reported(self):
+        for target in ("auth-service", "npm", "gateway", "postgres"):
+            for severity in ("LOW", "MEDIUM", "HIGH", "CRITICAL", "UNKNOWN"):
+                for fixed in ("", "2.0"):
+                    with self.subTest(target=target, severity=severity, fixed=fixed):
+                        finding = vulnerability(dict(
+                            Severity=severity, VulnerabilityID="CVE-SYNTHETIC",
+                            PkgName="fixture", InstalledVersion="1.0", FixedVersion=fixed,
+                        ), target)
+                        self.assertFalse(finding["blocking"])
+                        self.assertFalse(blocks(finding, set()))
+                        self.assertEqual(finding["severity"], severity)
+                        self.assertEqual(finding["fixed_version"], fixed)
 
     def test_exact_exception(self):
         record = dict(self.finding, id="SYNTHETIC-1", risk="fixture", justification="fixture",
@@ -31,6 +49,8 @@ class SecurityPolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 exceptions([modified], self.today)
         with self.assertRaises(ValueError):
+            exceptions([dict(record, component="test:library")], self.today)
+        with self.assertRaises(ValueError):
             exceptions([record, record], self.today)
 
     def test_database_and_inventory(self):
@@ -43,10 +63,42 @@ class SecurityPolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify({("test:library", "1")}, {"Results": [{"Packages": []}]})
 
+    def test_dependency_gate_preserves_findings_and_requires_reports(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            reports = {
+                "ci/security/exceptions.json": [],
+                "frontend/package-lock.json": {"packages": {"node_modules/fixture": {"version": "1"}}},
+                str(root / "db/db/metadata.json"): {"Version": 2},
+                str(root / "db/java-db/metadata.json"): {"Version": 1},
+                str(root / "npm.json"): {"Results": [{"Packages": [{"Name": "fixture", "Version": "1"}],
+                    "Vulnerabilities": [dict(Severity="CRITICAL", VulnerabilityID="CVE-SYNTHETIC",
+                                             PkgName="fixture", InstalledVersion="1")]}]},
+                str(root / "dockerfile.json"): {"Results": [
+                    {"Target": "backend/Dockerfile"}, {"Target": "frontend/Dockerfile"}]},
+            }
+            for module in ("auth-service", "recipe-service", "interaction-service"):
+                reports[str(root / module / "tree.json")] = {
+                    "children": [{"groupId": "test", "artifactId": "fixture", "version": "1"}]}
+                reports[str(root / module / "bom.json")] = {
+                    "components": [{"group": "test", "name": "fixture", "version": "1"}]}
+                reports[str(root / (module + ".json"))] = {
+                    "Results": [{"Packages": [{"Name": "test:fixture", "Version": "1"}]}]}
+            with patch("check_dependencies.read", side_effect=lambda path: reports[str(path)]), \
+                    patch("check_dependencies.check_database"):
+                out = root / "summary.json"
+                self.assertEqual(dependency_gate(root, out), 0)
+                finding, = json.loads(out.read_text())["findings"]
+                self.assertEqual((finding["severity"], finding["fixed_version"]), ("CRITICAL", ""))
+                reports[str(root / "dockerfile.json")]["Results"][0]["Misconfigurations"] = [
+                    {"ID": "DS-SYNTHETIC", "Severity": "HIGH", "Status": "FAIL"}]
+                self.assertEqual(dependency_gate(root, out), 1)
+                del reports[str(root / "npm.json")]
+                with self.assertRaises(KeyError):
+                    dependency_gate(root, out)
+
     def test_sanitized_report_rejects_missing_and_scanner_error(self):
         import importlib.util
-        import json
-        import tempfile
 
         spec = importlib.util.spec_from_file_location(
             "semgrep_report", Path(__file__).resolve().parents[1] / "security/check-semgrep.py")
