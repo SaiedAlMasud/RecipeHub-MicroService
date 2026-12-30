@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recipehub-ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    uses: ./.github/workflows/lint.yml
+  sast:
+    uses: ./.github/workflows/sast.yml
+  sca:
+    uses: ./.github/workflows/sca.yml
+  secret_scan:
+    uses: ./.github/workflows/secrets.yml
+  unit_tests:
+    uses: ./.github/workflows/unit-tests.yml
+  integration_tests:
+    uses: ./.github/workflows/integration-tests.yml
+  quality:
+    needs: [lint, unit_tests, integration_tests]
+    uses: ./.github/workflows/quality.yml
+  application_build:
+    needs: [unit_tests, integration_tests, quality]
+    uses: ./.github/workflows/application-build.yml
+  docker_image_build:
+    needs: [application_build, sast, sca, secret_scan]
+    uses: ./.github/workflows/docker-image-build.yml
+  container_scan:
+    needs: docker_image_build
+    uses: ./.github/workflows/container-scan.yml
+  required:
+    name: Required
+    if: always()
+    needs:
+      - lint
+      - sast
+      - sca
+      - secret_scan
+      - unit_tests
+      - integration_tests
+      - quality
+      - application_build
+      - docker_image_build
+      - container_scan
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require every gate to succeed
+        env:
+          LINT: ${{ needs.lint.result }}
+          SAST: ${{ needs.sast.result }}
+          SCA: ${{ needs.sca.result }}
+          SECRETS: ${{ needs.secret_scan.result }}
+          UNIT: ${{ needs.unit_tests.result }}
+          INTEGRATION: ${{ needs.integration_tests.result }}
+          QUALITY: ${{ needs.quality.result }}
+          BUILD: ${{ needs.application_build.result }}
+          IMAGE_BUILD: ${{ needs.docker_image_build.result }}
+          CONTAINER_SCAN: ${{ needs.container_scan.result }}
+        run: |
+          for result in "$LINT" "$SAST" "$SCA" "$SECRETS" "$UNIT" "$INTEGRATION" \
+            "$QUALITY" "$BUILD" "$IMAGE_BUILD" "$CONTAINER_SCAN"; do
+            if [[ "$result" != success ]]; then
+              echo "A required CI gate did not succeed."
+              exit 1
+            fi
+          done

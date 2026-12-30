@@ -36,11 +36,19 @@ if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -qvE '(^|/)\.env\.example$';
     echo "ERROR: environment files containing secrets must not be tracked" >&2
     exit 1
 fi
-private_key_begin="-----BEGIN"
+private_key_begin="-----BEGIN "
 private_key_end="PRIVATE KEY-----"
-if git grep -I -n -E "$private_key_begin.*$private_key_end" -- .; then
+# PEM labels are contiguous. A wildcard also matches Java string fragments
+# concatenated at runtime for the parser and its synthetic test fixtures.
+if git grep -I -E -e "${private_key_begin}[[:alnum:][:blank:]-]*$private_key_end" -- . >/dev/null; then
     echo "ERROR: private-key markers found in tracked files" >&2
     exit 1
+else
+    grep_status=$?
+    if [ "$grep_status" -ne 1 ]; then
+        echo "ERROR: private-key marker scan failed (git grep exit $grep_status)" >&2
+        exit 1
+    fi
 fi
 
 echo "==> Backend tests"

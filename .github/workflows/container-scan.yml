@@ -1,0 +1,75 @@
+name: Container vulnerability scan
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      TRIVY_URL: https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+      NGINX_IMAGE: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+      POSTGRES_IMAGE: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: docker-images-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/images
+      - name: Install checksum-verified Trivy
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/trivy.tar.gz"
+          curl --fail --location --retry 3 "$TRIVY_URL" --output "$archive"
+          printf '%s  %s\n' "$TRIVY_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Load application images and pull pinned infrastructure images
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          gzip --decompress --stdout "$RUNNER_TEMP/images/recipehub-images.tar.gz" | docker load
+          docker pull --platform linux/amd64 "$NGINX_IMAGE"
+          docker pull --platform linux/amd64 "$POSTGRES_IMAGE"
+      - name: Scan vulnerabilities in all six images
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trivy-reports"
+          images=(
+            "recipehub-ci/auth-service:$SOURCE_SHA"
+            "recipehub-ci/recipe-service:$SOURCE_SHA"
+            "recipehub-ci/interaction-service:$SOURCE_SHA"
+            "recipehub-ci/frontend:$SOURCE_SHA"
+            "$NGINX_IMAGE"
+            "$POSTGRES_IMAGE"
+          )
+          for image in "${images[@]}"; do
+            name="${image##*/}"
+            name="${name%%:*}"
+            trivy image --image-src docker --scanners vuln --exit-code 0 \
+              --format json --output "$RUNNER_TEMP/trivy-reports/$name-vulnerabilities.json" "$image"
+            trivy image --image-src docker --scanners vuln --exit-code 0 \
+              --format cyclonedx --output "$RUNNER_TEMP/trivy-reports/$name.cdx.json" "$image"
+            trivy image --quiet --image-src docker --scanners secret --exit-code 1 "$image" >/dev/null
+            test -s "$RUNNER_TEMP/trivy-reports/$name-vulnerabilities.json"
+            test -s "$RUNNER_TEMP/trivy-reports/$name.cdx.json"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: container-scan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/trivy-reports/
+          if-no-files-found: ignore
+          retention-days: 14

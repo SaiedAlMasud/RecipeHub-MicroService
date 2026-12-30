@@ -18,6 +18,7 @@ import com.recipehub.auth.security.SecurityTestConfig;
 import com.recipehub.testsupport.SecurityTestController;
 import com.recipehub.auth.user.Role;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class, SecurityTestConfig.class})
+@Tag("integration")
 class SecurityFoundationTests {
 
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";

@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 @Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class})
 @ExtendWith(OutputCaptureExtension.class)
+@Tag("integration")
 class RegistrationTests {
 
     private static final String ALLOWED_ORIGIN = "http://localhost:5173";

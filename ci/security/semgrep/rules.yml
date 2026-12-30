@@ -1,0 +1,26 @@
+rules:
+  - id: recipehub-java-disable-hostname-verification
+    languages: [java]
+    severity: ERROR
+    message: A hostname verifier that always returns true disables TLS hostname checks.
+    metadata:
+      confidence: HIGH
+    pattern: $CONNECTION.setHostnameVerifier(($HOST, $SESSION) -> true)
+  - id: recipehub-js-disable-tls-verification
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS configuration must verify peer certificates.
+    metadata:
+      confidence: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: |
+              new https.Agent({..., rejectUnauthorized: false, ...})
+          - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+  - id: recipehub-workflow-unsafe-branch-input
+    languages: [yaml]
+    severity: WARNING
+    message: Bind workflow event data through environment variables before using it in shell.
+    pattern-regex: '\$\{\{\s*github\.event\.(pull_request\.title|issue\.title|comment\.body)\s*\}\}'
+    paths:
+      include: [.github/workflows/]

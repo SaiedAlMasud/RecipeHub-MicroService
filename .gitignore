@@ -75,3 +75,7 @@ infrastructure/nginx/temp/*
 !infrastructure/nginx/temp/.gitkeep
 infrastructure/nginx/logs/nginx.pid
 infrastructure/nginx/logs/*.log
+
+# Local Docker state and bootstrap staging directories
+/.recipehub-docker/
+/.recipehub-docker.*/

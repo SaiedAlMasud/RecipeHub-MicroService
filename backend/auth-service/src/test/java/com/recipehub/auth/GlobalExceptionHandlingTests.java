@@ -13,6 +13,7 @@ import jakarta.validation.constraints.NotBlank;
 import com.recipehub.auth.jwt.TokenIssuer;
 import com.recipehub.auth.user.Role;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Import({TestDatabaseConfig.class, TestJwtConfig.class, TestThrottleConfig.class, GlobalExceptionHandlingTests.TestController.class})
+@Tag("integration")
 class GlobalExceptionHandlingTests {
 
     private final HttpClient client = HttpClient.newHttpClient();

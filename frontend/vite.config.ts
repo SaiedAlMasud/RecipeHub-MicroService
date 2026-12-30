@@ -16,5 +16,12 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/test/**', 'src/**/*.{test,spec}.{ts,tsx}', 'src/**/*.d.ts'],
+      reporter: ['text-summary', 'html', 'lcovonly', 'json-summary'],
+      reportsDirectory: './coverage',
+    },
   },
 });

@@ -1,0 +1,41 @@
+name: Unit tests
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        with:
+          distribution: temurin
+          java-version: 21.0.13+2
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version-file: .nvmrc
+      - name: Run backend unit tests and coverage
+        run: ./backend/mvnw -B -f backend/pom.xml -Pci-unit,ci-coverage test jacoco:report
+      - name: Run frontend unit tests and coverage
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run test:ci
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: unit-test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            backend/**/target/surefire-reports/unit/*.xml
+            backend/**/target/site/jacoco/
+            frontend/coverage/
+          if-no-files-found: ignore
+          retention-days: 14

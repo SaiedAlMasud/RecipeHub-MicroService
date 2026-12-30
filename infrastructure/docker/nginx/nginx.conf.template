@@ -1,0 +1,69 @@
+worker_processes 1;
+pid /var/run/nginx.pid;
+error_log /dev/stderr warn;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    default_type application/json;
+    access_log /dev/stdout;
+    sendfile on;
+    keepalive_timeout 65;
+    server_tokens off;
+
+    client_body_temp_path /var/cache/nginx/client_body;
+    proxy_temp_path /var/cache/nginx/proxy;
+    fastcgi_temp_path /var/cache/nginx/fastcgi;
+    uwsgi_temp_path /var/cache/nginx/uwsgi;
+    scgi_temp_path /var/cache/nginx/scgi;
+
+    # Only accept request IDs that are safe to emit in headers and JSON.
+    map $http_x_request_id $request_id_header {
+        ~^[A-Za-z0-9._:-]+$ $http_x_request_id;
+        default $request_id;
+    }
+
+    # Gateway error envelopes must remain valid JSON even for hostile paths.
+    map $uri $gateway_error_path {
+        ~^/[A-Za-z0-9._~/-]*$ $uri;
+        default "/";
+    }
+
+    # Auth-service responses must not be cached by browsers or intermediaries.
+    map $uri $gateway_cache_control {
+        default "";
+        ~^/(api/v1/(auth|users)/|\.well-known/) "no-store";
+    }
+
+    # CORS is allowed only for the configured frontend origin. The derived maps
+    # stay empty for every other origin so no CORS allow headers are emitted.
+    map $http_origin $cors_allow_origin {
+        default "";
+        "${RECIPEHUB_DOCKER_ORIGIN}" $http_origin;
+    }
+
+    map $cors_allow_origin $cors_allow_credentials {
+        default "true";
+        "" "";
+    }
+
+    map $cors_allow_origin $cors_allow_methods {
+        default "GET, POST, PUT, PATCH, DELETE, OPTIONS";
+        "" "";
+    }
+
+    map $cors_allow_origin $cors_allow_headers {
+        default "Authorization, Content-Type, X-CSRF-Header, X-Request-Id";
+        "" "";
+    }
+
+    map $cors_allow_origin $cors_expose_headers {
+        default "X-Request-Id";
+        "" "";
+    }
+
+    resolver 127.0.0.11 valid=5s ipv6=off;
+    include conf.d/*.conf;
+}

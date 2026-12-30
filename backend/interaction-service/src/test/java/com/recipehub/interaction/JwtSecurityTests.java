@@ -22,6 +22,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.recipehub.testsupport.interaction.SecurityTestConfig;
 import com.recipehub.testsupport.interaction.SecurityTestController;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Import({TestDatabaseConfig.class, TestJwtConfig.class, SecurityTestConfig.class})
+@Tag("integration")
 class JwtSecurityTests {
 
     private static final String HMAC_SECRET = "01234567890123456789012345678901";

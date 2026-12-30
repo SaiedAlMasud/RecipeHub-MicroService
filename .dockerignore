@@ -1,0 +1,11 @@
+.git
+**/.git
+.env*
+**/.env*
+**/secrets
+**/node_modules
+**/target
+**/dist
+docs
+design
+.recipehub-docker*

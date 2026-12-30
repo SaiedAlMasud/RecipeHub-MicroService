@@ -1,0 +1,4 @@
+# Browser origin accepted by the local gateway and auth service.
+RECIPEHUB_DOCKER_ORIGIN=http://localhost:5173
+# Plain HTTP is used by the local Docker stack.
+AUTH_REFRESH_COOKIE_SECURE=false
