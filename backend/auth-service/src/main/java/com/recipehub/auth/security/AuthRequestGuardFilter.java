@@ -54,11 +54,15 @@ public class AuthRequestGuardFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
         response.setHeader(RequestIdResolver.HEADER, RequestIdResolver.resolve(request));
         String method = request.getMethod();
+        String path = normalizePath(request);
+        if (path.equals("/internal") || path.startsWith("/internal/")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         if (SAFE_METHODS.contains(method)) {
             filterChain.doFilter(request, response);
             return;
         }
-        String path = normalizePath(request);
         if (!hasAllowedOrigin(request)) {
             reject(request, response, 403, "CSRF_ORIGIN_INVALID",
                     "Invalid or missing Origin");

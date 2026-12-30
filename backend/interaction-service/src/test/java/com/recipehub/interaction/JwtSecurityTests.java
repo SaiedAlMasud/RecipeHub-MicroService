@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import({TestJwtConfig.class, SecurityTestConfig.class})
+@Import({TestDatabaseConfig.class, TestJwtConfig.class, SecurityTestConfig.class})
 class JwtSecurityTests {
 
     private static final String HMAC_SECRET = "01234567890123456789012345678901";

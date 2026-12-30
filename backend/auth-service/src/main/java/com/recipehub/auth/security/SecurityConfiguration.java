@@ -21,6 +21,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.recipehub.auth.internal.InternalApiKeyFilter;
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -34,7 +36,8 @@ public class SecurityConfiguration {
             JwtAuthenticationConverter jwtAuthenticationConverter,
             ApiAuthenticationEntryPoint authenticationEntryPoint,
             ApiAccessDeniedHandler accessDeniedHandler,
-            AuthRequestGuardFilter requestGuardFilter) throws Exception {
+            AuthRequestGuardFilter requestGuardFilter,
+            InternalApiKeyFilter internalApiKeyFilter) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(AbstractHttpConfigurer::disable)
@@ -62,6 +65,8 @@ public class SecurityConfiguration {
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout")
                         .permitAll()
+                        .requestMatchers("/internal/**")
+                        .permitAll()
                         .anyRequest()
                         .authenticated())
                 .exceptionHandling(exceptions -> exceptions
@@ -73,7 +78,8 @@ public class SecurityConfiguration {
                         .jwt(jwt -> jwt
                                 .decoder(jwtDecoder)
                                 .jwtAuthenticationConverter(jwtAuthenticationConverter)))
-                .addFilterBefore(requestGuardFilter, BearerTokenAuthenticationFilter.class);
+                .addFilterBefore(requestGuardFilter, BearerTokenAuthenticationFilter.class)
+                .addFilterBefore(internalApiKeyFilter, BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 
@@ -81,6 +87,15 @@ public class SecurityConfiguration {
     FilterRegistrationBean<AuthRequestGuardFilter> authRequestGuardFilterRegistration(
             AuthRequestGuardFilter filter) {
         FilterRegistrationBean<AuthRequestGuardFilter> registration =
+                new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    FilterRegistrationBean<InternalApiKeyFilter> internalApiKeyFilterRegistration(
+            InternalApiKeyFilter filter) {
+        FilterRegistrationBean<InternalApiKeyFilter> registration =
                 new FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;

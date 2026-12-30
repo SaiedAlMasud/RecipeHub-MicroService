@@ -70,7 +70,7 @@ class OpenApiTests {
         assertOperations(paths, "/api/v1/users/me", List.of("get", "patch"));
         assertOperations(paths, "/api/v1/users/me/password", List.of("put"));
         assertOperations(paths, "/.well-known/jwks.json", List.of("get"));
-        assertThat(paths.has("/internal/users")).isFalse();
+        assertOperations(paths, "/internal/users", List.of("get"));
 
         JsonNode schemas = document.path("components").path("schemas");
         assertSchemaProperties(schemas, "AuthResponse",
@@ -89,6 +89,8 @@ class OpenApiTests {
         assertSchemaProperties(schemas, "UpdateProfileRequest", "displayName", "avatarUrl");
         assertSchemaProperties(schemas, "PasswordChangeRequest",
                 "currentPassword", "newPassword");
+        assertSchemaProperties(schemas, "InternalUsersResponse", "users");
+        assertSchemaProperties(schemas, "InternalUserSummary", "id", "displayName", "avatarUrl");
         assertSchemaProperties(schemas, "ApiError",
                 "timestamp", "status", "code", "message", "details", "path", "requestId");
     }

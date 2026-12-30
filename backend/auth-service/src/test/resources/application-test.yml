@@ -6,3 +6,6 @@ spring:
   flyway:
     locations: classpath:db/migration
     clean-disabled: false
+
+internal:
+  api-key: test-internal-key

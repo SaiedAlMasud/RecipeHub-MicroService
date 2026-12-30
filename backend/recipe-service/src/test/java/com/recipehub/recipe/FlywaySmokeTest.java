@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FlywaySmokeTest {
 
     @Test
-    void appliesTestOnlyMigrationToTestDatabase() throws Exception {
+    void appliesRealMigrationsToTestDatabase() throws Exception {
         String url = requireEnv("RECIPE_TEST_DB_URL");
         String username = requireEnv("RECIPE_TEST_DB_USERNAME");
         String password = requireEnv("RECIPE_TEST_DB_PASSWORD");
@@ -25,7 +25,7 @@ class FlywaySmokeTest {
 
         Flyway flyway = Flyway.configure()
                 .dataSource(url, username, password)
-                .locations("classpath:db/test-migration")
+                .locations("classpath:db/migration")
                 .cleanDisabled(false)
                 .load();
 
@@ -36,9 +36,9 @@ class FlywaySmokeTest {
             try (Connection connection = DriverManager.getConnection(url, username, password);
                  Statement statement = connection.createStatement();
                  ResultSet resultSet = statement.executeQuery(
-                         "SELECT to_regclass('public.flyway_smoke_test')")) {
+                         "SELECT to_regclass('public.categories')")) {
                 assertThat(resultSet.next()).isTrue();
-                assertThat(resultSet.getString(1)).isEqualTo("flyway_smoke_test");
+                assertThat(resultSet.getString(1)).isEqualTo("categories");
             }
         } finally {
             flyway.clean();
