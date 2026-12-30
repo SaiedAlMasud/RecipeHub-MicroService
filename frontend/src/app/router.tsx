@@ -7,6 +7,7 @@ import { GuestOnly, RequireAuth } from '../features/auth/guards';
 import { EditProfilePage } from '../features/profile/pages/EditProfilePage';
 import { ProfilePage } from '../features/profile/pages/ProfilePage';
 import { MyKitchenPage } from '../features/dashboard/pages/MyKitchenPage';
+import { SavedRecipesPage } from '../features/dashboard/pages/SavedRecipesPage';
 import { BrowsePage } from '../features/recipes/pages/BrowsePage';
 import { HomePage } from '../features/recipes/pages/HomePage';
 import { RecipeDetailPage } from '../features/recipes/pages/RecipeDetailPage';
@@ -20,9 +21,32 @@ export const routes = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'recipes', element: <BrowsePage /> },
-      { path: 'recipes/new', element: <RecipeFormPage /> },
+      {
+        path: 'recipes/new',
+        element: (
+          <RequireAuth>
+            <RecipeFormPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'recipes/:id/edit',
+        element: (
+          <RequireAuth>
+            <RecipeFormPage />
+          </RequireAuth>
+        ),
+      },
       { path: 'recipes/:id', element: <RecipeDetailPage /> },
       { path: 'dashboard', element: <RequireAuth><MyKitchenPage /></RequireAuth> },
+      {
+        path: 'dashboard/saved',
+        element: (
+          <RequireAuth>
+            <SavedRecipesPage />
+          </RequireAuth>
+        ),
+      },
       {
         path: 'dashboard/profile',
         element: (
