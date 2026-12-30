@@ -300,6 +300,25 @@ class SecurityFoundationTests {
     }
 
     @Test
+    void invalidBearerOnPublicAuthEndpointStillReturnsCanonical401WithoutStateChange() throws Exception {
+        int before = jdbc.queryForObject("SELECT count(*) FROM refresh_token_families", Integer.class);
+        HttpResponse<String> response = send(request("/api/v1/auth/login")
+                .header("Origin", ALLOWED_ORIGIN)
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer not-a-jwt")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"email":"public-token@example.com","password":"correct horse battery"}
+                        """)));
+        assertEnvelope(response, 401, "INVALID_TOKEN");
+        assertThat(response.headers().firstValue("WWW-Authenticate"))
+                .hasValueSatisfying(value -> assertThat(value)
+                        .contains("Bearer")
+                        .contains("invalid_token"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_token_families", Integer.class))
+                .isEqualTo(before);
+    }
+
+    @Test
     void otherUnsafeMethodsRequireCsrfOnlyWhenCookieAuthenticatedAndNotBearerOnly() throws Exception {
         int before = fixture.mutateCount();
 

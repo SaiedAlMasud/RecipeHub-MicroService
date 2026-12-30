@@ -23,6 +23,26 @@ if [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
     nvm use >/dev/null
 fi
 
+echo "==> Secret hygiene checks"
+if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+    echo "ERROR: .env must not be tracked" >&2
+    exit 1
+fi
+if git ls-files secrets | grep -q .; then
+    echo "ERROR: secret files under secrets/ must not be tracked" >&2
+    exit 1
+fi
+if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -qvE '(^|/)\.env\.example$'; then
+    echo "ERROR: environment files containing secrets must not be tracked" >&2
+    exit 1
+fi
+private_key_begin="-----BEGIN"
+private_key_end="PRIVATE KEY-----"
+if git grep -I -n -E "$private_key_begin.*$private_key_end" -- .; then
+    echo "ERROR: private-key markers found in tracked files" >&2
+    exit 1
+fi
+
 echo "==> Backend tests"
 (cd "$ROOT/backend" && ./mvnw test)
 
