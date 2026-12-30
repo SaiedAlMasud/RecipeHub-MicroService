@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:ci": "python3 ../ci/report.py frontend -- vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=coverage/junit.raw.xml"
+    "test:ci": "vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=coverage/junit.xml"
   },
   "dependencies": {
     "react": "19.3.1",

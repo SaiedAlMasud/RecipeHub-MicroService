@@ -1000,7 +1000,10 @@ Deliverables:
 
 ## Phase 8 — Docker and CI/CD
 
-This phase must remain inactive until explicitly approved.
+The CI pipeline restructuring was explicitly authorized on 2026-12-30. This
+authorization covers modular GitHub Actions YAML, test/build/security gates,
+and the local Docker image build/scan flow. It does not authorize production
+deployment, registry publication, or any Phase 9 activity.
 
 Objectives:
 

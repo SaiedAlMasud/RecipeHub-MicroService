@@ -1,0 +1,80 @@
+name: Integration tests
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: recipehub-ci-postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      AUTH_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/auth_db_test
+      AUTH_TEST_DB_USERNAME: recipehub_auth
+      AUTH_TEST_DB_PASSWORD: recipehub-ci-auth
+      RECIPE_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/recipe_db_test
+      RECIPE_TEST_DB_USERNAME: recipehub_recipe
+      RECIPE_TEST_DB_PASSWORD: recipehub-ci-recipe
+      INTERACTION_TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/interaction_db_test
+      INTERACTION_TEST_DB_USERNAME: recipehub_interaction
+      INTERACTION_TEST_DB_PASSWORD: recipehub-ci-interaction
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        with:
+          distribution: temurin
+          java-version: 21.0.13+2
+      - name: Create isolated test roles and databases
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 \
+            -U postgres -d postgres \
+            -v auth_password="$AUTH_TEST_DB_PASSWORD" \
+            -v recipe_password="$RECIPE_TEST_DB_PASSWORD" \
+            -v interaction_password="$INTERACTION_TEST_DB_PASSWORD" \
+            -f - < database/setup-local-postgresql.sql
+      - name: Verify database connectivity
+        run: |
+          for database in auth_db_test recipe_db_test interaction_db_test; do
+            case "$database" in
+              auth_db_test) role="$AUTH_TEST_DB_USERNAME"; password="$AUTH_TEST_DB_PASSWORD" ;;
+              recipe_db_test) role="$RECIPE_TEST_DB_USERNAME"; password="$RECIPE_TEST_DB_PASSWORD" ;;
+              interaction_db_test) role="$INTERACTION_TEST_DB_USERNAME"; password="$INTERACTION_TEST_DB_PASSWORD" ;;
+            esac
+            docker exec --env "PGPASSWORD=$password" "$POSTGRES_CONTAINER" \
+              psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$role" -d "$database" -c 'SELECT 1' >/dev/null
+          done
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+      - name: Run PostgreSQL integration tests
+        run: ./backend/mvnw -B -f backend/pom.xml -Pci-integration,ci-coverage test
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: integration-test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            backend/**/target/surefire-reports/integration/*.xml
+            backend/**/target/jacoco/integration.exec
+          if-no-files-found: ignore
+          retention-days: 14

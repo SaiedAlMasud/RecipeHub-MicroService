@@ -56,7 +56,7 @@ The approved choices are in the [decision register](decision-register.md). The [
 
 ## Phase 1 local verification
 
-Phase 1 used Ubuntu 26.04.1 on Linux AMD64. [The toolchain lock](../../ci/toolchain.lock.json) records the Maven ZIP's independently matched Apache SHA-512, publisher asset digests, full action SHAs, and reviewed Docker base manifests. Backend builder/runtime digests are available as future CI build args. The Dockerfiles retain their existing local defaults. The frontend continues to use the existing npm lockfile.
+Phase 1 used Ubuntu 26.04.1 on Linux AMD64. The initial CI design recorded publisher asset digests, full action SHAs, and reviewed Docker manifests in a separate toolchain lock; the current implementation keeps the relevant pins inline in workflow YAML. Backend builder/runtime digests are passed as CI build args. The Dockerfiles retain their existing local defaults. The frontend continues to use the existing npm lockfile.
 
 | Check | Actual local result |
 |---|---|

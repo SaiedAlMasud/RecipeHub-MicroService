@@ -1,87 +1,127 @@
 # RecipeHub GitHub Actions CI architecture
 
-## Execution graph
+## Platform-supported layout
 
-The `CI` workflow in `.github/workflows/ci.yml` runs on pushes to `master`, ordinary pull requests targeting `master`, and manual dispatch. Dispatch takes no custom inputs. Check out the full event SHA, which is GitHub's merge commit for a normal PR run. Run the same mandatory gates for every trigger, including docs-only changes and Dependabot PRs. PR concurrency uses `recipehub-ci-pr-<number>` with cancellation enabled. Push and dispatch runs use `recipehub-ci-run-<run-id>-<attempt>`, with cancellation disabled, so pending pushes do not replace one another. All work runs on standard GitHub-hosted `ubuntu-24.04` x64 runners.
+RecipeHub uses GitHub Actions. GitHub discovers workflow and reusable-workflow
+files only from `.github/workflows/`; a workflow cannot natively include a
+reusable job YAML from `ci/`. The supported layout is therefore:
+
+```text
+.github/workflows/
+├── ci.yml
+├── application-build.yml
+├── container-scan.yml
+├── docker-image-build.yml
+├── integration-tests.yml
+├── lint.yml
+├── quality.yml
+├── sast.yml
+├── sca.yml
+├── secrets.yml
+└── unit-tests.yml
+ci/
+├── checkstyle.xml
+└── security/semgrep/rules.yml
+```
+
+`ci.yml` is the orchestrator. Each other workflow has one `workflow_call` job
+for one gate and is referenced with GitHub's supported reusable-workflow
+syntax. `ci/` contains scanner rules and Checkstyle configuration, not workflow
+definitions or executable CI helpers. Tool versions, download checksums, and
+container digests are declared directly in the workflow YAML.
+
+## Stages and dependencies
+
+The workflow runs on pushes, pull requests, and manual dispatch. Required jobs
+have no path filters, so documentation or configuration changes cannot skip a
+gate. Pull-request runs may cancel superseded pull-request runs; pushes and
+manual runs do not cancel one another.
 
 ```mermaid
 flowchart TD
-    Trigger["Push to master · PR to master · Manual"] --> Context["Resolve trusted cache context"]
-    Trigger --> Secrets["Gitleaks"]
-    Context --> Lint["Lint"]
-    Context --> Unit["Backend and frontend unit jobs"]
-    Context --> Integration["Backend integration + gateway smoke"]
-    Context --> Security["Source and dependency security"]
-    Unit --> Quality["Code quality + coverage"]
+    Trigger --> Lint
+    Trigger --> SAST
+    Trigger --> SCA
+    Trigger --> Secrets
+    Trigger --> Unit
+    Trigger --> Integration
+    Lint --> Quality
+    Unit --> Quality
     Integration --> Quality
-    Lint --> Build["Build four images and scan all six"]
-    Secrets --> Build
-    Unit --> Build
-    Integration --> Build
-    Security --> Build
-    Quality --> Build
-    Build --> Required["Required"]
+    Unit --> AppBuild
+    Integration --> AppBuild
+    Quality --> AppBuild
+    AppBuild --> ImageBuild
+    SAST --> ImageBuild
+    SCA --> ImageBuild
+    Secrets --> ImageBuild
+    ImageBuild --> ContainerScan
+    Lint --> Required
+    SAST --> Required
+    SCA --> Required
+    Secrets --> Required
+    Unit --> Required
+    Integration --> Required
+    Quality --> Required
+    AppBuild --> Required
+    ImageBuild --> Required
+    ContainerScan --> Required
 ```
 
-The aggregate job directly depends on **all eight caller job IDs preceding it** so it can read their results even when the graph short-circuits. Stage dependencies use GitHub's default success condition. The small final check is orchestration logic in `ci.yml`. It has job ID `required`, job display name `Required`, `if: ${{ always() }}`, and no checkout or network. It passes only if each explicitly named required result is `success`; it rejects missing, skipped, failed or cancelled results. A forcibly cancelled run cannot yield a green required check. Confirm the actual check-run context for the workflow/job pair `CI / Required` before protecting the branch.
+`Required` uses `always()` and checks every mandatory result. A failure,
+cancellation, missing result, or unexpected skip fails the aggregate check.
+It has no checkout and no token permissions. Branch protection must require
+the verified `CI / Required` context only after a real Actions run confirms
+the check name.
 
-## Reusable workflows and contracts
+| Workflow | Responsibility | Blocking result |
+|---|---|---|
+| `lint.yml` | actionlint, Checkstyle, ESLint, TypeScript, ShellCheck, Compose config validation | Any tool or validation failure |
+| `sast.yml` | Pinned Semgrep CE and the reviewed local rules | Scanner error or an ERROR-severity finding |
+| `sca.yml` | Trivy filesystem scan of resolved backend/frontend dependencies, including development dependencies | Scanner, database, or report failure; dependency findings are retained and report-only |
+| `secrets.yml` | Redacted Gitleaks scan of reachable history and checked-out files | Scanner failure or any secret finding |
+| `unit-tests.yml` | Backend non-integration tests and frontend Vitest coverage | Test or report failure |
+| `integration-tests.yml` | Backend integration tests with isolated job-managed PostgreSQL | Database bootstrap, connectivity, or test failure |
+| `quality.yml` | SpotBugs analysis after unit/integration test gates | Analysis error or configured SpotBugs check failure |
+| `application-build.yml` | Maven package and frontend production build | Build failure |
+| `docker-image-build.yml` | Build four Linux/AMD64 application images from the checked-out SHA | Build or archive failure |
+| `container-scan.yml` | Load same-run application image artifact, pull pinned gateway/PostgreSQL images, and run Trivy | Scanner/report/secret failure; image vulnerability findings are report-only |
 
-Every reusable file below has `workflow_call` only. All inputs and outputs are strings. The common required input `source_sha` is the event's full 40-character commit SHA and must equal both the event SHA and the actual checkout. Cache consumers also receive `trusted_cache_attempt` from `cache_context`, with exact value `<run-id>-a<run-attempt>` or `none`. `cache_publish_allowed` is derived inside each job from a push to `refs/heads/master`. No caller-supplied flag can grant cache writes. Workflow run ID, attempt and event type come from the inherited GitHub context. Rerun the entire workflow if an attempt handoff is incomplete or its artifacts expire.
+The image build and container scan are separate gates, so the build exports a
+same-run image archive with a 14-day retention period. Only these four
+application images are transferred; the gateway and PostgreSQL images are
+pulled by immutable digest in the scanning job. No registry push occurs.
 
-| Caller job | Reusable file | Direct prerequisites | Additional inputs beyond `source_sha` | Outputs and work | Job cap |
-|---|---|---|---|---|---|
-| `cache_context` | `cache-context.yml` | — | — | `trusted_cache_attempt`. Resolve latest completed successful `master` push for this workflow. A lookup failure selects `none` and records a cold-path reason. | 5 min |
-| `gitleaks` | `gitleaks.yml` | — | — | `report_name`. Scan full reachable fetched history and a tracked-file snapshot; publish counts and safe locations. | 10 min |
-| `lint` | `lint.yml` | `cache_context` | `trusted_cache_attempt` | `report_name`. ESLint, TypeScript, narrow Checkstyle, actionlint, ShellCheck, Hadolint, Compose/Nginx configuration validation. | 10 min |
-| `unit` | `unit-test.yml` | `cache_context` | `trusted_cache_attempt` | Parallel backend and frontend jobs. Outputs `backend_bundle` and `frontend_bundle`. Run complementary backend unit selection and Vitest with coverage. Backend bundle contains JUnit IDs, JaCoCo execution data and main-class fingerprints. | 15 min per job |
-| `integration` | `integration-test.yml` | `cache_context` | `trusted_cache_attempt` | `backend_bundle`. Run tagged backend integration tests against ephemeral PostgreSQL and run existing host gateway smoke/parity checks. Publish JUnit IDs, JaCoCo execution data and main-class fingerprints. | 20 min |
-| `security` | `security-scan.yml` | `cache_context` | `trusted_cache_attempt` | `report_name`. Semgrep CE, resolved Maven and npm dependency inventory and Trivy vulnerability/config checks. | 20 min |
-| `quality` | `code-quality.yml` | `cache_context`, `unit`, `integration` | `trusted_cache_attempt`, `unit_backend_bundle`, `unit_frontend_bundle`, `integration_backend_bundle` | `report_name`. Compare test inventory and class fingerprints, merge and report coverage, run SpotBugs on locally compiled classes. | 15 min |
-| `docker_images` | `docker-images.yml` | `cache_context`, `lint`, `unit`, `integration`, `quality`, `security`, `gitleaks` | `trusted_cache_attempt` | Build and scan on one runner. Publish sanitized reports and SBOMs. | 40 min |
+## Security boundaries
 
-With lint and preliminary gates parallelized, the longest chain of configured execution timeouts is 105 minutes excluding queue time. GitHub exposes job and step timeouts; the stage caps bound execution without inventing a top-level timeout input. Bound external commands, readiness loops and transfer retries within each cap and reserve time for cleanup. The 15-minute warm and 20-minute cold targets are measured performance goals.
+- The top-level workflow grants only `contents: read`; each reusable job
+  declares only the read permission it needs. `Required` declares no
+  permissions. No repository secrets, OIDC, package-write, or deployment
+  credentials are used.
+- Actions are pinned to full commit SHAs in workflow YAML. Tool binaries are
+  downloaded from versioned URLs and checked against SHA-256 values in the
+  same workflow YAML. Container inputs use immutable digests declared there.
+- Dependency caches are disabled to keep trust boundaries and job behavior
+  straightforward; every run resolves dependencies from the pinned manifests.
+- Checkout uses the event SHA and disables persisted Git credentials.
+- Gitleaks scans full fetched history and the checkout with full redaction.
+  Findings and scanner errors both fail; no fingerprint exceptions are used.
+- Semgrep runs from the digest-pinned image with read-only source/rule mounts,
+  no network, reduced capabilities, and only ERROR findings treated as a
+  blocking SAST result.
+- Trivy dependency and image vulnerability findings remain report-only as
+  approved. A missing/stale scanner database, scanner failure, or missing
+  report is not report-only. Trivy image secret findings block.
+- Test credentials are synthetic and limited to the disposable job PostgreSQL
+  service. No persistent database, production environment, or deployment is
+  accessed.
+- There is no deployment job. Deployment remains outside the authorized CI
+  foundation scope.
 
-### Permissions and credentials
+## Deliberately deferred
 
-- Start with `permissions: {}` in the orchestrator. Callers grant `contents: read` for checkout jobs and `actions: read` only for the cache context API lookup. Same-run artifact and cache services use Actions' job-scoped credentials. The final check has empty permissions. The called workflow can reduce the caller's permission set. There are no package-write, checks-write, OIDC, deployment or repository secrets. No `secrets: inherit`.
-- Pin every external action to a verified full commit SHA. Checkout with `persist-credentials: false`. Fork code executes only under `pull_request` on fresh hosted runners. Treat event text and all artifact fields as untrusted data, validate SHA/digit/component fields and pass data through quoted environment arguments instead of interpolating it into shell programs. Cache, artifact and security code changes require owner review before merge. This design does not use a privileged workflow consuming fork output.
-- PostgreSQL integration starts the Compose-pinned PostgreSQL image from the job after generating random credentials with `umask 077`. Publish a dynamically allocated port on `127.0.0.1`, discover it from Docker, and verify the mapping before use. Bootstrap via `psql -X` and `ON_ERROR_STOP` using file/stdin or driver parameters, never credential-bearing arguments. Run the existing bootstrap SQL with private variables. Use normal PostgreSQL TCP authentication and a job-owned volume. Give application connections only the service role and its own test database. Verify an authenticated `SELECT 1` per role and refuse unexpected hosts, ports or database names before Maven or Flyway starts. Readiness cap is 90 seconds. Run DB-backed classes serially within their DB.
-- The integration JVM receives only the nine `{AUTH,RECIPE,INTERACTION}_TEST_DB_{URL,USERNAME,PASSWORD}` variables and the normal test configuration. Reserve `INTERNAL_API_KEY` and backend runtime credential overrides for the disposable Docker stack, where key files and passwords are generated as in the existing Docker setup. Disable shell tracing and avoid dumping config, HTTP bodies, headers, cookies, JDBC URLs with userinfo, or unrestricted application logs. Wipe private files and use unique job-owned container/volume names for idempotent cleanup.
-
-## Test and analysis contracts
-
-- Tag every Boot context, database migration and DB-backed class `integration` after auditing all modules. Include tests with setup that requires PostgreSQL even when the assertion itself is narrow. Keep pure utility, mock and no-infrastructure tests in the complementary unit selection. Use Surefire's `groups` or `excludedGroups` through CI Maven profiles, never both selecting the same category. Baseline identities use `module/class/testcase` with an occurrence index for repeated names. Establish the approved unfiltered baseline from a clean disposable run, compare both inventories, and check that the union equals 133 auth, 52 recipe and 44 interaction cases plus any reviewed additions. The default local Maven command still runs all tests. Neither host verify script needs CI environment loading.
-- Use one Maven lifecycle invocation per test partition and preserve the Mockito agent with a dedicated late-evaluated JaCoCo agent property. Store `unit.exec` and `integration.exec` separately per module. The quality job compiles main classes with identical toolchain, compiler options and source tree, verifies stable sorted SHA-256 class fingerprints against both producing jobs, merges exec files per module, then renders JaCoCo XML/HTML. If fingerprints, reports or expected test inventory differ, fail. Do not add per-partition percentages or swap compiled outputs between runners. Frontend emits Vitest JUnit, V8 LCOV and summary from a single run with a source include covering app files. CI checks report presence and truthful status without numeric thresholds.
-- Keep Checkstyle narrowly scoped to basic import, whitespace and language hygiene that match existing source. Keep the existing frontend ESLint warning visible. SpotBugs checks main bytecode in the quality job; fail unexcepted high-priority findings and report the rest. Lint workflow YAML with actionlint and Compose with `docker compose --env-file /dev/null config --quiet` and a rendered structural policy for required pins, network and port boundaries, key mounts, and absence of privileged/host-mode options. Check shell dialects with ShellCheck and Dockerfiles with Hadolint. Record exact, reviewed rule-specific baselines for existing expected exceptions rather than blanket ignores. Integration exercises Nginx with the existing stub smoke test and Compose gateway parity.
-
-### Security gates and exceptions
-
-| Gate | Design and failure behavior |
-|---|---|
-| SAST | Semgrep CE with local reviewed, licensed, pinned rules for Java/Spring, JS/TS/React and relevant workflow patterns. Require tests for the rule pack and scanner success. Fail unexcepted high-confidence `ERROR` findings and report other findings. Test detection of risky source and workflow constructs using harmless fixtures. actionlint provides workflow expression validation. |
-| SCA | Generate module-level CycloneDX from the resolved Maven reactor with compile, runtime, provided and test scopes; use the committed npm lockfile and Trivy's development-dependency option. Verify inventory coverage against Maven's resolved dependency graph and npm lockfile entries, using representative fixtures for both production and test/build dependencies. Scan the inventories with Trivy, retain every finding at every severity, including HIGH, CRITICAL and unfixed findings, as report-only. Fail on scan, database, inventory or mandatory-report errors. If a validated scanner omits a required dependency scope, add a targeted checker only for that gap. Existing direct package overrides and separate plugin pinning remain relevant. |
-| Infrastructure | Trivy configuration checks for supported Dockerfile/image config, plus the Compose structural gate and Nginx parity. Fail high/critical unexcepted misconfiguration findings. The pipeline does not claim generic Compose or Nginx policy coverage from Trivy. |
-| Secrets | Gitleaks CLI against reachable fetched history with checkout depth zero and against a clean tracked snapshot. For prepublication, additionally include every local and fetched branch/tag to be exposed, the unpublished commits, and owner review for sensitive files and data. Separate leak findings from tool errors and fail on both. Use full redaction, private raw outputs, and report only approved metadata. Genuine credential findings require remediation and rotation/revocation; a conflict with preserved history blocks rollout for an owner decision. |
-| Images | Scan all six exact artifact/pinned images for OS and accessible packaged application vulnerabilities and image/layer secret findings. An SPA runtime with bundled assets needs the npm SCA gate for JS dependencies. Fail on missing inventory, scan errors, stale databases, missing mandatory reports, or unexcepted secret findings. Report all vulnerability findings, including HIGH, CRITICAL and unfixed findings, without blocking. Produce CycloneDX SBOMs and safe summaries. |
-
-Use one versioned `ci/security/exceptions.json` schema for finding-based gates that still block. Dependency and image vulnerability findings require no exceptions and remain visible in reports. Each record has `id`, `scanner`, `finding`, `component`, `version`, `target`, `severity`, `risk`, `justification`, `mitigation`, `issue`, `owner`, `approved_on`, and `expires_on`. Use UTC dates and exclusive expiry at 00:00 UTC, no more than 30 calendar days after approval. `target` identifies the relevant repository path, dependency scope or image service/base digest as appropriate. For scanner outputs, match exact scanner, finding and target identity plus component and version where applicable. For Gitleaks use an exact fingerprint with an explicitly marked false-positive record; never allowlist a real secret. Validate IDs, required values, approval date, expiry, allowed scanners and uniqueness before using entries. Do not permit wildcards, global ignore flags, partial target matches, or automatic renewal. Each applicable gate fails on invalid/expired policy and records any applied exception ID. Parse scanner JSON with a fail-closed adapter; tool or parse errors are distinct from findings. Tool features without stable native exception syntax use the adapter's exact matching.
-
-Use the base branch exception policy on untrusted PRs and validate candidate records. An owner-authored same-repository policy-only PR may use the reviewed candidate policy when the GitHub account identity, source repo, and changed path satisfy the owner policy. Keep owner review of changes to workflows, pins, scanner rules and exception validators explicit even on a solo repository. A record's text alone cannot authorize relaxing an untrusted PR gate.
-
-## Image build and scan
-
-Build the three backend services and frontend for Linux AMD64 from a committed snapshot. Use the full source SHA tag, the locked base images and BuildKit frontend, and compare the Buildx manifest or configuration digest with the locally loaded image ID. Resolve Nginx and PostgreSQL Compose pins to Linux AMD64 platform digests. Scan by exact local image ID and check that both Trivy reports and CycloneDX inventories identify the scanned image.
-
-In Phase 6 the reusable image workflow builds and scans on one runner. Retain only sanitized vulnerability reports, SBOMs and build diagnostics. Phase 5 is skipped. Keep the existing local Docker E2E for regression verification.
-
-## Cache, artifacts, troubleshooting and consumption
-
-- **Trust.** Each successful job in a trusted `master` push may save a candidate tagged with its workflow run and producing attempt. The cache-context workflow queries the Actions API using `actions: read` and accepts only a completed successful same-repository `ci.yml` push to `master`. Only that run/attempt may supply trusted cache entries. If no exact match is available, or the lookup errors, go cold. Disable automatic caches in setup actions and use explicit restore/save. PR and manual runs restore eligible entries without publishing candidates. Never share cache across privilege boundaries via broad restore prefixes.
-- **Keys.** Version keys by OS/architecture, tool versions, manifests and cache-policy revision plus eligible producing attempt. Maven uses parent/module POMs, Wrapper properties and Java/Maven versions; cache only selected download directories (`repository` and verified Wrapper distribution), excluding settings and credentials. npm uses the frontend lockfile and Node/npm version and stores npm's download cache, excluding `node_modules`. Disable setup-node's automatic package caching and omit setup-java's cache option. Use BuildKit GHA v2 scopes `recipehub-<service>-amd64-<attempt-key>` and export `mode=max` for intermediate layers. Normal Docker source and manifest hashes still apply. Cache publication is best effort; failure never substitutes for a required build.
-- **Vulnerability databases.** Cache only validated vendor DB content. Refresh regular and Java metadata before scanning when stale or missing, verify compatible format and publisher source, require valid metadata and reject regular DB age over 24 hours, Java DB age over 48 hours, invalid/future metadata or expired refresh windows. Bound retries and fail on unresolved freshness or scan errors. A scanner update may invalidate cache schema. Reuse the validated DB within each scanning job. Measure Java DB size and transfer.
-- **Artifact names and exposure.** Prefix is `ci-<run-id>-a<attempt>-<full-sha>`. Use `<prefix>-unit-backend`, `<prefix>-unit-frontend`, `<prefix>-integration-backend`, and `<prefix>-report-<gate>[-<service>]`. Sanitized test, coverage, quality, security, SBOM, build and performance outputs use 14 days. Generate, validate and publish only allowlisted files. Strip system properties, stdout/stderr and raw bodies from JUnit exports; allowlist scanner fields and escape workflow control text. Never attach raw workspace, caches, dotenv, key files or cookie jars. Diagnostic steps run on failure when safe outputs exist and preserve the original exit status. [Artifact access and retention](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
-- **Troubleshooting.** Locate the first failed mandatory job under Actions, match the run/attempt and source SHA in the summary, inspect sanitized report identifiers, and confirm version and cache-freshness data. A skipped build/scan/E2E usually follows an earlier gate failure. Treat missing transfer artifacts, digest mismatches and stale scan data as failure signals. Start a full run after expiry, cancellation or a partial rerun; use the original commit when comparing timings. Avoid enabling debug logging on secret-generating steps.
-- **Cost and timing.** Use standard public runners. Verify account headroom before rollout and measure warm and cold job times, report sizes and peak disk usage. Retain reports for 14 days. Image archive storage and transfer estimates no longer apply.
-
-References for integration details are [GitHub reusable workflows](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows), [Docker image handoff](https://docs.docker.com/build/ci/github-actions/share-image-jobs/), [Trivy scanner coverage](https://trivy.dev/docs/latest/coverage/language/java/), and [Trivy database configuration](https://trivy.dev/docs/latest/guide/configuration/db/). See the [implementation plan](ci-cd-plan.md) for rollout authority and gate verification.
+DAST is not wired yet: there is no approved ephemeral target, authentication
+test contract, or pinned DAST tool in the workflow configuration.
+Adding a superficial scan of only static assets would not represent coverage
+of the application APIs. Select and qualify a DAST target/tool separately
+before adding a dedicated reusable workflow. This is not a deployment gate.

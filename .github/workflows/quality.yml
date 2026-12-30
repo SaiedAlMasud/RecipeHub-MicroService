@@ -1,0 +1,24 @@
+name: Static quality
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        with:
+          distribution: temurin
+          java-version: 21.0.13+2
+      - name: Run SpotBugs
+        run: ./backend/mvnw -B -f backend/pom.xml -Pci-quality compile spotbugs:check

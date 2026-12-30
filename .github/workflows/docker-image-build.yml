@@ -1,0 +1,60 @@
+name: Docker image build
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd
+        with:
+          version: v0.30.1
+          driver: docker-container
+          driver-opts: |
+            image=moby/buildkit:v0.27.1@sha256:f5bf1331bda8069997e7d7d4f8977d6c0e5e6f12f770ec06015a34f8bc0f5428
+      - name: Build application images
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          MAVEN_IMAGE: maven:3.9.12-eclipse-temurin-21-noble@sha256:be898b0cf3929205778d61b2841aa36733513a79b0404f9cac67837863c8641f
+          JRE_IMAGE: eclipse-temurin:21.0.13.1_2-jre-noble@sha256:c862c5db428391582017756c09c9940070d33932830a4f6cc37ac2785077b52e
+        run: |
+          set -euo pipefail
+          docker buildx build --platform linux/amd64 --load --pull \
+            --build-arg SERVICE=auth-service --build-arg SERVICE_PORT=8081 \
+            --build-arg MAVEN_IMAGE="$MAVEN_IMAGE" --build-arg JRE_IMAGE="$JRE_IMAGE" \
+            --tag "recipehub-ci/auth-service:$SOURCE_SHA" backend
+          docker buildx build --platform linux/amd64 --load --pull \
+            --build-arg SERVICE=recipe-service --build-arg SERVICE_PORT=8082 \
+            --build-arg MAVEN_IMAGE="$MAVEN_IMAGE" --build-arg JRE_IMAGE="$JRE_IMAGE" \
+            --tag "recipehub-ci/recipe-service:$SOURCE_SHA" backend
+          docker buildx build --platform linux/amd64 --load --pull \
+            --build-arg SERVICE=interaction-service --build-arg SERVICE_PORT=8083 \
+            --build-arg MAVEN_IMAGE="$MAVEN_IMAGE" --build-arg JRE_IMAGE="$JRE_IMAGE" \
+            --tag "recipehub-ci/interaction-service:$SOURCE_SHA" backend
+          docker buildx build --platform linux/amd64 --load --pull \
+            --tag "recipehub-ci/frontend:$SOURCE_SHA" --file frontend/Dockerfile .
+      - name: Export image artifact
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          docker save \
+            "recipehub-ci/auth-service:$SOURCE_SHA" \
+            "recipehub-ci/recipe-service:$SOURCE_SHA" \
+            "recipehub-ci/interaction-service:$SOURCE_SHA" \
+            "recipehub-ci/frontend:$SOURCE_SHA" | gzip > "$RUNNER_TEMP/recipehub-images.tar.gz"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: docker-images-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recipehub-images.tar.gz
+          if-no-files-found: error
+          retention-days: 14

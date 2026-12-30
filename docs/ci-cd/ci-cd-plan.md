@@ -1,97 +1,58 @@
-# RecipeHub CI Foundation implementation plan
+# RecipeHub CI implementation plan
 
-## Delivery contract
+## Scope and platform
 
-Implement the 21 approved decisions on an approved local branch, in the order below. [Discovery](discovery-report.md) records current evidence, the [decision register](decision-register.md) records approvals, and [pipeline architecture](pipeline-architecture.md) defines job interfaces, security policy, artifacts, cache and image identity. The scope ends at CI verification and an owner-controlled rollout. No release pipeline, registry publication, paid service or deployment is part of this work.
+The 2026-12-30 request authorizes the local CI implementation revision. The
+platform is GitHub Actions. Its supported reusable-workflow mechanism requires
+workflow files to be under `.github/workflows/`; GitHub does not load a main
+workflow or reusable workflow from `ci/`. Keep pipeline/job YAML in
+`.github/workflows/` and keep `ci/` for scanner rules and style configuration.
 
-Before implementing, verify the preceding Docker/runtime behavior contracts. The local command `(cd backend && ./mvnw test)` runs the full suite, the host scripts keep their existing behavior, and Docker E2E with no options still builds and tests locally. Keep user-owned modifications intact. Commit each completed local phase separately. Roll back a local implementation phase with a targeted revert of its commit; clean up its job-owned temporary Docker objects first. Preserve the existing `main` history.
+The pipeline uses one reusable YAML workflow per gate and an orchestrator
+with explicit `needs`. Jobs run on `ubuntu-24.04`, use least permissions, and
+pin third-party actions to full commit SHAs directly in workflow YAML.
+No Python helper, Python test, local CI script, repository secret, registry
+push, deployment, or production service is part of the CI job implementation.
+Dependency caching is disabled so trust depends only on the current run's
+lockfiles and pinned tools.
 
-## Toolchain selection and lock
+## Delivery order
 
-These versions were selected from the tracked stack and published upstream releases with compatible language/runtime requirements. Candidate release availability and compatibility were checked through repository metadata and official documentation. The assembled toolchain has not been installed or executed in this planning phase. Phase 1 must resolve and verify every platform asset and run compatibility fixtures before using it in CI. Keep a reviewed `ci/toolchain.lock.json` with version, platform, source URL, verification material and digest for each installed asset. Resolve and peel action tags to the upstream's full commit SHA, independently validate the tag/commit and release content, record both, and use only the full commit SHA in `uses`. If a release is unavailable, vulnerable, incompatible, or lacks verifiable assets, stop the phase and review a replacement. No floating fallback.
+1. **Lint and source security:** run actionlint, Checkstyle, ESLint,
+   TypeScript, ShellCheck, Compose config validation, Semgrep, Trivy dependency
+   scanning, and redacted Gitleaks history/working-tree scans.
+2. **Tests:** run backend/frontend unit tests and backend integration tests
+   separately. The integration workflow provisions only its own pinned
+   PostgreSQL service, creates the existing synthetic test databases/roles,
+   and checks connectivity before the Maven integration profile.
+3. **Quality and build:** run SpotBugs after test gates, then package backend
+   modules and build the frontend.
+4. **Image gates:** build four app images from the checked-out SHA, export a
+   same-run artifact, then load and scan those images alongside the immutable
+   gateway and PostgreSQL image references. Vulnerability findings are
+   report-only; scanner errors, missing reports, and image secret findings
+   fail.
+5. **Aggregate check:** `Required` runs even when another job fails or skips
+   and passes only when every required result equals `success`.
 
-| Component | Selected baseline | Verification and compatibility |
-|---|---|---|
-| Hosted runner and host tools | `ubuntu-24.04` x64, host Python 3.12 line, Bash, curl, gzip, OpenSSL and system Docker Engine | Record runner image and actual system versions, assert them in Phase 1. Use GitHub's signed runner/Ubuntu OS packages. Native Nginx for the host smoke check is Ubuntu Noble amd64 `1.24.0-2ubuntu7.19`, unpacked from the signed Ubuntu package in a private directory without starting a service and used only on loopback. Docker E2E uses the existing pinned Compose Nginx. [Ubuntu package](https://packages.ubuntu.com/noble-updates/nginx) |
-| Java and Maven | Temurin `21.0.13.1+2`, Maven Wrapper `3.4.0` with Maven `3.9.12`, effective Surefire `3.6.1` | Temurin matches the locally verified Java release family and Java 21 target. Compare only the signed or independently verified distribution checksum from Apache before adding `distributionSha512Sum` to the existing wrapper properties. Preserve the Mockito agent. Check `./mvnw -v` and effective test selection. [Temurin release](https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13.1%2B2) · [Wrapper verification](https://maven.apache.org/tools/wrapper/#checksum-verification-of-downloaded-binaries) |
-| Frontend | Node `22.24.0` from `.nvmrc`, npm `10.9.9`, existing ESLint `10.17.0`, TypeScript `6.0.3`, Vitest `5.1.2`, and add exact `@vitest/coverage-v8@5.1.2` | Confirm the Node release's npm version and registry package integrity. Verify the V8 provider peer version and lock it with npm. Use `npm ci`. [Vitest coverage package at release tag](https://github.com/vitest-dev/vitest/blob/v5.1.2/packages/coverage-v8/package.json) |
-| Java quality and inventory | Checkstyle Maven plugin `3.6.0` with Checkstyle `10.26.1`, SpotBugs Maven plugin `4.9.8.0`, JaCoCo plugin and CLI `0.8.14`, CycloneDX Maven plugin `2.9.1` | Check Java 21 parsing and bytecode handling, code coverage with both JVM agents, matching class fingerprints, and SBOMs for all three Maven modules. [Checkstyle](https://github.com/checkstyle/checkstyle/releases/tag/checkstyle-10.26.1) · [SpotBugs](https://github.com/spotbugs/spotbugs-maven-plugin/releases/tag/spotbugs-maven-plugin-4.9.8.0) · [JaCoCo](https://github.com/jacoco/jacoco/releases/tag/v0.8.14) · [CycloneDX](https://github.com/CycloneDX/cyclonedx-maven-plugin/releases/tag/cyclonedx-maven-plugin-2.9.1) |
-| Lint CLI | actionlint `1.7.12`, ShellCheck `0.11.0`, Hadolint `2.14.0` | Verify release asset identity and hashes on Linux AMD64. Prove actionlint checks local reusable calls and that Docker lint recognizes the repository's BuildKit syntax. [actionlint](https://github.com/rhysd/actionlint/releases/tag/v1.7.12) · [ShellCheck](https://github.com/koalaman/shellcheck/releases/tag/v0.11.0) · [Hadolint](https://github.com/hadolint/hadolint/releases/tag/v2.14.0) |
-| Security CLI | Semgrep CE `1.164.0`, Trivy `0.77.0`, Gitleaks `8.30.1` | Use a verified digest-pinned Semgrep Linux image with vendored rules and a read-only source mount, or the official verified package if that image is unavailable and reviewed as a replacement. Install the official scanner binaries with verified assets. Verify Trivy's publisher attestation and pinned checksum independently of a mutable action tag. Confirm Semgrep Java/TS, Gitleaks redaction/exit semantics, Trivy Maven/npm and JAR recognition, DB schemas, Docker archive and CycloneDX support before enabling the gates. [Semgrep](https://github.com/semgrep/semgrep/releases/tag/v1.164.0) · [Trivy](https://github.com/aquasecurity/trivy/releases/tag/v0.77.0) · [Trivy release verification](https://github.com/aquasecurity/trivy/blob/main/docs/getting-started/signature-verification.md) · [Gitleaks](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) |
-| Docker | Buildx `0.30.1`, BuildKit `0.27.1` digest pinned, Compose `2.39.4` | Verify GHA cache v2, Docker exporter, min build metadata, `!reset` and wait/pull/build flags. Use pinned BuildKit's built-in frontend. Resolve reviewed backend base digests for the Maven 3.9.12/Java 21 builder and a patched Temurin Java 21 Noble JRE with verified `java -version` (target `21.0.13.1+2`); pass them via the existing `MAVEN_IMAGE` and `JRE_IMAGE` args. Keep frontend and Compose pins from source unless a reviewed update is required by a failed gate. [Buildx](https://github.com/docker/buildx/releases/tag/v0.30.1) · [BuildKit](https://github.com/moby/buildkit/releases/tag/v0.27.1) · [Compose](https://github.com/docker/compose/releases/tag/v2.39.4) |
-| Action releases to resolve to SHAs | `actions/checkout` `v6.0.2`, `actions/setup-java` `v5.2.0`, `actions/setup-node` `v6.2.0`, `actions/cache` `v5.0.1`, `actions/upload-artifact` `v6.0.0`, `actions/download-artifact` `v7.0.0`, `docker/setup-buildx-action` `v4.0.0`, `docker/build-push-action` `v7.0.0` (local export only) | Check Node action runtime and runner compatibility, released commit and declared inputs, Docker exporter and same-run artifact access in hosted validation. [Checkout](https://github.com/actions/checkout/releases/tag/v6.0.2) · [Java setup](https://github.com/actions/setup-java/releases/tag/v5.2.0) · [Node setup](https://github.com/actions/setup-node/releases/tag/v6.2.0) · [Cache](https://github.com/actions/cache/releases/tag/v5.0.1) · [Upload](https://github.com/actions/upload-artifact/releases/tag/v6.0.0) · [Download](https://github.com/actions/download-artifact/releases/tag/v7.0.0) · [Buildx setup](https://github.com/docker/setup-buildx-action/releases/tag/v4.0.0) · [Build action](https://github.com/docker/build-push-action/releases/tag/v7.0.0) |
+The workflow does not use a deployment job. DAST remains deferred until a
+safe ephemeral application target and a pinned/approved DAST tool are
+available. A static-asset-only scan is not represented as full API DAST.
 
-## Workflow file structure
+## Validation and rollout boundary
 
-```text
-.github/
-├── dependabot.yml
-└── workflows/
-    ├── ci.yml
-    ├── cache-context.yml
-    ├── lint.yml
-    ├── unit-test.yml
-    ├── integration-test.yml
-    ├── code-quality.yml
-    ├── security-scan.yml
-    ├── gitleaks.yml
-    └── docker-images.yml
-```
+Local validation is limited to commands that do not access production:
 
-The Mermaid dependency graph, timeouts, exact `workflow_call` interfaces, credentials, image/report schemas and required check behavior are specified in [pipeline architecture](pipeline-architecture.md). Scripts and policy files live under `ci/`; existing application scripts retain their local entry points. Use the file inventory below to keep changes deliberate.
+- `npm --prefix frontend ci`
+- `npm --prefix frontend run test:ci`
+- `npm --prefix frontend run lint`
+- `npm --prefix frontend run typecheck`
+- `./backend/mvnw -B -f backend/pom.xml -Pci-unit,ci-coverage test`
+- `./backend/mvnw -B -f backend/pom.xml -Pci-quality compile spotbugs:spotbugs spotbugs:check`
+- `docker compose --env-file /dev/null config --quiet`
 
-## Phase 1 · Reproducible tools and test fixture baseline
-
-- **Objective and prerequisites.** Start only after explicit implementation approval. Capture the exact active repo tip, locally verify the 229-test identity baseline against a fresh isolated database, and qualify the toolchain. Read the approved docs and verify the workspace is clean apart from the expected planning files.
-- **Files and tasks.** Create `ci/toolchain.lock.json`, `ci/verify-toolchain.sh`, `ci/postgres-test.sh`, and `ci/test-inventory.json`. Modify `backend/.mvn/wrapper/maven-wrapper.properties` to add the independently checked distribution checksum. Use the paired version pins from the tool table. Export only generated test variables to a private child process. Read the Compose PostgreSQL digest from normalized config with an explicit empty env file, generate private 32-byte random credentials, start a named container/anonymous or job-owned volume with Docker-assigned loopback TCP host port, verify the bind address, and bootstrap with the existing SQL over a private invocation. Restrict cleanup by container and volume ownership. Record module-qualified testcase identities from the unfiltered run and retain the 133/52/44 counts; investigate any mismatch.
-- **Verify and accept.** Run `bash -n ci/verify-toolchain.sh` and `bash -n ci/postgres-test.sh` separately, then `./ci/verify-toolchain.sh` and `./ci/postgres-test.sh -- ./backend/mvnw -B -f backend/pom.xml test`. Check version/attestation gates, DB isolation, role-specific connection checks, readiness timeout, and teardown after a forced test failure. Verify the configured download refuses a bad checksum in an isolated throwaway Wrapper directory. Existing dotenv/key paths are outside the fixture.
-- **Rollback and stop.** Remove only job-owned Docker state and revert the phase commit if a wrapper or DB preflight regresses. Stop for unknown release provenance or baseline drift before tagging tests. Proposed commit `build(ci): lock tools and provision an isolated test database`.
-
-## Phase 2 · Unit, integration, coverage and quality gates
-
-- **Objective and prerequisites.** Phase 1 baseline and credential isolation verified. Implement two backend selections with preserved local behavior and frontend coverage.
-- **Files and tasks.** Modify `backend/pom.xml`, only those existing backend test classes needing an `integration` tag, and `frontend/package.json`, `frontend/package-lock.json`, `frontend/vite.config.ts` for the V8 package and reporters. Create `ci/verify-test-inventory.py`, `ci/merge-coverage.sh`, `ci/report.py`, and reusable `unit-test.yml`, `integration-test.yml` and `code-quality.yml`. Configure `ci-unit` to exclude `integration`; configure `ci-integration` to include it. Both use `ci-coverage` with partition-specific properties and preserve the existing Mockito agent. Classify Spring and Flyway tests explicitly, including connection/setup requirements. Configure report profiles to generate per-module class fingerprints alongside the JaCoCo exec file and test IDs. The quality runner recompiles main classes identically, checks the hashes and partitions, merges coverage and runs SpotBugs. Frontend app coverage includes untested files, with no numeric cutoff. Test failure reporters run safely and preserve the failure.
-- **Verify and accept.** Run `backend/mvnw -B -f backend/pom.xml -Pci-unit,ci-coverage -Dci.partition=unit test` without PostgreSQL and `./ci/postgres-test.sh -- ./backend/mvnw -B -f backend/pom.xml -Pci-integration,ci-coverage -Dci.partition=integration test`. Compare the sanitized test IDs with `python3 ci/verify-test-inventory.py ci/test-inventory.json <unit-json> <integration-json>`. Run the default unfiltered command again and compare. In frontend run `npm ci`, `npm run test:ci` and typecheck. Run `ci/merge-coverage.sh <unit-dir> <integration-dir> <frontend-dir>` against transferred fixture outputs and prove a corrupted fingerprint fails. Run `infrastructure/nginx/tests/smoke.sh` with the locked host tool and the existing Docker parity test. Verify deliberate test failure and reporting behavior in an isolated fixture. Preserve the existing local prerequisites.
-- **Rollback and stop.** Revert the coverage, tags, and profiles together so the full local suite remains selected. Stop on missing or duplicate identities, incompatible instrumentation, or incomplete reports. Proposed commit `test(ci): separate test gates and aggregate coverage`.
-
-## Phase 3 · Lint, security policy and secret scanning
-
-- **Objective and prerequisites.** Qualified versions and local test fixtures available. Establish fail-closed source, dependency and secret gates for forks and trusted pushes.
-- **Files and tasks.** Create `ci/checkstyle.xml`, `ci/security/semgrep/` with reviewed rule files/tests, `ci/security/exceptions.json` initially containing no exceptions, `ci/security/policy.py`, `ci/check-compose.py`, `ci/lint.sh`, `ci/security/check-source.sh`, `ci/security/check-secrets.sh`, `ci/tests/` for policy fixtures, and reusable `lint.yml`, `security-scan.yml`, `gitleaks.yml`. Configure Checkstyle and CycloneDX in CI-only profiles in `backend/pom.xml`. Apply the lint tools to tracked paths, and resolve Compose with an explicit empty env file. Generate a Maven SBOM per module including test scope and verify its package set against the effective dependency tree. Trivy scans these SBOMs and npm's committed lockfile including development dependencies. Use Semgrep's structured result with a local reviewed rule set and Trivy structured results with validated DB metadata. Verify safe default/exception gates and upload only sanitized JSON/XML. Gitleaks uses full checkout history with `git --log-opts=--all` and a tracked snapshot, redaction and policy-filtered exact false-positive fingerprints.
-- **Verify and accept.** Run `./ci/lint.sh`, `./ci/security/check-source.sh`, and `./ci/security/check-secrets.sh` in a disposable checkout with only synthetic fixtures for negative cases. Run `python3 -m unittest discover -s ci/tests`. Cover a test-scope Maven dependency, a dev-only npm dependency, an intentionally test-only dummy secret, stale DB, simulated scanner error, benign and high/critical findings, exact versus broad exceptions, incomplete schema and expired entries. Confirm the logs and uploads have no sensitive evidence. Verify that dependency vulnerability findings at every severity, including unfixed findings, remain visible and do not block. Existing infrastructure, SAST, secret, lint and test gates retain their behavior.
-- **Rollback and stop.** Revert the lint/policy/scanner wiring locally if configuration is incorrect. Stop on incomplete package inventories, unsafe reports, inability to verify tooling, or blocking results. Proposed commit `ci: add lint and fail-closed security gates`.
-
-## Phase 4 · Build and scan exact images
-
-- **Objective.** Build the three backend services and frontend for Linux AMD64 from the committed snapshot. Tag them with the full source SHA. Keep the existing Docker pins and verify Buildx manifest or configuration digests against the loaded image IDs.
-- **Files and tasks.** Implement the local build and scan command in `ci/docker-images.sh` with `ci/image-contract.py`. Resolve the two Compose image pins to their Linux AMD64 platform digests. Scan the six exact local image IDs with Trivy, produce CycloneDX SBOMs and full severity vulnerability reports, and validate report contents and image identity. Keep all vulnerabilities report-only. Scanner, database, image identity, missing report, and secret failures remain blocking.
-- **Verify and accept.** Repeat the application builds and compare image IDs. Run the existing Docker E2E regression. Exercise invalid identity, missing reports and report-only HIGH and CRITICAL findings. Record build and scan times and findings.
-- **Rollback.** Revert the Phase 4 commit and remove only job-owned images and temporary files.
-
-## Phase 5 · Skipped by owner decision
-
-Keep the existing local E2E entry points. The prebuilt mode, image archive transfer and separate scan receipt are retired. Phase 6 runs build and scan on the same runner and retains only reports, SBOMs and diagnostics.
-
-## Phase 6 · Orchestration, caching and Dependabot
-
-- **Objective and prerequisites.** Reusable gates pass local and fixture validation. Implement the orchestrator and prepare an owner-approved initial remote verification. This phase is still local.
-- **Files and tasks.** Create `.github/workflows/ci.yml`, `.github/workflows/cache-context.yml`, `.github/dependabot.yml`, `ci/cache-context.py`, and local trigger/status fixtures under `ci/tests/`. Wire approved triggers, explicit `needs`, `workflow_call` inputs, least-permission grants, cache eligibility, timeouts, artifacts and the inline aggregate check. Use the trusted cache candidate protocol and exact restoration keys. Set checkout SHA and run attempt consistently throughout. Add weekly routine groups (minor and patch within each ecosystem, majors separate, owner review) for Maven recursive descriptors under `/backend` via parent/reactor discovery with separate non-overlapping module entries if a dry run shows missed modules, npm `/frontend`, Actions `/`, Docker `/backend` and `/frontend`, and `docker-compose` `/`. Keep security updates prioritized, without requiring write tokens or secrets in Dependabot CI. Verify pinned digests and full SHAs remain pinned through update PRs. Maven Wrapper distribution checksum, CI-only image/runner/tool locks, and unsupported Compose/override or ARG patterns are owner-tracked updates if automated changes cannot update their paired checksums/digests. Plan enabling alerts/security updates as owner settings actions.
-- **Verify and accept.** Run `actionlint`, `python3 -m unittest discover -s ci/tests`, and the local workflow contract check under `ci/tests/`. Exercise success, failure, skip, cancel, timeout and malformed result cases for every required job. Verify no event or path filter can omit required jobs; ensure `needs` on the final check is the full set. Confirm only a completed successful `master` push attempt supplies trusted caches and simulated stale scanner cache fails. Review all artifact upload paths/retention and recompute the storage estimate from measured report sizes. A plan for proving runtime routing with no paid usage is required before Phase 7.
-- **Rollback and stop.** Revert orchestrator/config and remove local job-owned outputs on regression. Stop at a locally reviewed candidate ready for authorized remote validation. Proposed commit `ci: orchestrate required gates, caches and dependency updates`.
-
-## Phase 7 · Owner-authorized remote rollout and protection
-
-- **Prerequisites and authority.** Separate owner authorization is required for remote access that changes state, for a branch push, for changing default branch or visibility, for enabling security updates, and for enforcing protection. This phase cannot be executed under planning approval or as an automatic follow-on to local implementation.
-- **Prepublication and branch migration.** Run read-only `git ls-remote --symref origin HEAD refs/heads/main refs/heads/master` and inspect GitHub's live defaults, rules, open PRs and account usage. In an isolated checkout record live refs and the seven commits ahead of prior cached `origin/main`; verify their ancestry at the intended integration tip with `git merge-base --is-ancestor <sha> <candidate>`. Fetch all refs intended for public exposure and scan them, including retained `main`, tags and unpublished local history. Review content and license/sensitive-information exposure without printing findings. If the remote advanced/diverged or already has a conflicting `master`, preserve all history and obtain an owner decision on reconciliation. If history contains real secrets, revoke/rotate, review and re-scan before any visibility change. Stop for an owner decision if remediation requires changing commit identities. Verify storage headroom before remote runs.
-- **Bootstrap and remote checks.** Confirm the full orchestrator is present in the reviewed candidate. With authorization, create/push `master` from that verified tip using a non-force operation. Keep `main`. Confirm the push produces the full check set before the owner changes the default branch. After the separately approved default switch, verify manual dispatch on `master`, a PR into `master` including a read-only fork/Dependabot-style case, successive commits to one PR, and two distinct `master` push runs with no cancellation. Use short-lived, owner-approved test branches/PRs for intentional failures. Record the actual GitHub check context, gate results, cold/warm timings and failure diagnostics. Verify scanned image identities and report retention, and ensure a failed mandatory stage causes a red aggregate.
-- **Protection and recovery.** After a verified successful push and PR run and separate owner approval, use a ruleset on `refs/heads/master`. Require PRs, verified aggregate GitHub Actions check context, and up-to-date branches. Block deletion and force pushes. Keep required approvals at zero and disable routine bypass. Prefer repair through a normal PR or rerun all jobs. If protection prevents legitimate recovery, the owner records the reason and approved scope, uses a time-bounded PR-only bypass or temporary minimal ruleset adjustment, lands only the reviewed recovery change, restores protection, and verifies the rule and required check. Never disable mandatory checks permanently. If the default switch itself must roll back, restore `main` as default, retain both refs and restore their intended protections.
-- **Acceptance and stopping condition.** Require evidence of all final checks below before requesting the settings changes. Record outcome and measured usage in the planning docs if authorized. There is no required source commit for settings-only operations; if verification evidence is added, proposed commit `docs(ci): record verified CI rollout and protection`. Stop before registry, deployment or any follow-up phase.
-
-## Final acceptance checklist
-
-- All workflow files pass static validation. The orchestrator is the only event entry point. All mandatory reusable checks run for approved events after their prerequisites pass, and failed, skipped, cancelled or timed-out mandatory results cannot pass the aggregate.
-- Test partition identities match the unfiltered 229-test baseline plus documented additions with no overlap. Frontend tests and build, real PostgreSQL migrations, coverage merge with identical classes, and test failure reporting all pass. Local host and Docker entry points retain their normal behavior.
-- Source, dependency, infrastructure, history and container gates have verified positive and negative fixtures. A Trivy DB error, missing mandatory report, silent dependency inventory gap, true Gitleaks fixture, expired exception or unexcepted HIGH/CRITICAL infrastructure finding blocks. Dependency and image vulnerabilities at all severities appear in reports and do not block. Diagnostic reports contain only approved data.
-- Verify loaded image and scan identities for all six images. Run the existing Docker E2E and verify cleanup.
-- Report cold and warm elapsed times, per-stage/runner minutes, cache hits, report sizes, scan and E2E durations and disk high-water marks. Compare the monthly estimate to actual free capacity before routine operation. Validate retention for every artifact class.
-- Remote checks and repository settings are documented, independently verified and owner-authorized. No paid service, registry publication, environment deployment or history rewrite enters this phase.
+GitHub Actions syntax validation must cover every workflow, and the project
+test/build gates must pass before any owner considers remote rollout. This
+change does not alter branch protection, default branch, GitHub repository
+settings, runner billing, artifact quotas, registry state, or deployment
+configuration. Those actions remain separately owner-controlled.

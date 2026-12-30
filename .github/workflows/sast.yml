@@ -1,0 +1,30 @@
+name: SAST
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Scan tracked source with Semgrep
+        env:
+          SEMGREP_IMAGE: semgrep/semgrep:1.164.0@sha256:5ac65e5366465438a5408699584c605b77f125908adaa5620d8c3e56cfa36e5b
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/ci/security/semgrep,dst=/rules,readonly" \
+            --env SEMGREP_SEND_METRICS=off --env SEMGREP_ENABLE_VERSION_CHECK=0 \
+            --env HOME=/tmp --workdir /src --entrypoint semgrep "$SEMGREP_IMAGE" \
+            scan --config /rules/rules.yml --metrics off --disable-version-check \
+            --disable-nosem --strict --error --severity ERROR .
