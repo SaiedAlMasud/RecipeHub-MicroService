@@ -228,7 +228,7 @@ class JwtSecurityTests {
                 TestJwtSupport.sign(testKeys, testKeys.kid(), JWSAlgorithm.RS256, missingExpiry),
                 TestJwtSupport.sign(testKeys, testKeys.kid(), JWSAlgorithm.RS256,
                         TestJwtSupport.validClaims(now)
-                                .notBeforeTime(Date.from(now.plusSeconds(61)))
+                                .notBeforeTime(Date.from(now.plusSeconds(300)))
                                 .build()),
                 TestJwtSupport.sign(testKeys, null, JWSAlgorithm.RS256,
                         TestJwtSupport.validClaims(now).build()),

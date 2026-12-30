@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
 import com.recipehub.auth.login.InvalidCredentialsException;
+import com.recipehub.auth.profile.InvalidTokenSubjectException;
 import com.recipehub.auth.refresh.InvalidRefreshTokenException;
 import com.recipehub.auth.refresh.RefreshConflictException;
 import com.recipehub.auth.refresh.RefreshTokenReusedException;
@@ -81,6 +82,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.RETRY_AFTER, "1");
         return error(HttpStatus.CONFLICT, "REFRESH_CONFLICT", "Refresh conflict",
+                List.of(), headers, request);
+    }
+
+    @ExceptionHandler(ValidationFailedException.class)
+    ResponseEntity<Object> handleValidationFailed(
+            ValidationFailedException exception, WebRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request validation failed",
+                exception.getDetails(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler(InvalidTokenSubjectException.class)
+    ResponseEntity<Object> handleInvalidTokenSubject(
+            InvalidTokenSubjectException exception, WebRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"");
+        return error(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid access token",
                 List.of(), headers, request);
     }
 

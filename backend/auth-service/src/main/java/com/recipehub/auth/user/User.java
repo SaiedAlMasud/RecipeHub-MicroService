@@ -98,4 +98,10 @@ public class User {
         this.passwordHash = passwordHash;
         this.updatedAt = updatedAt;
     }
+
+    public void updateProfile(String displayName, String avatarUrl, Instant updatedAt) {
+        this.displayName = displayName;
+        this.avatarUrl = avatarUrl;
+        this.updatedAt = updatedAt;
+    }
 }
