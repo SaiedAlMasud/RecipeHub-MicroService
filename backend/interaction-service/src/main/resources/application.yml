@@ -20,6 +20,8 @@ internal:
   api-key: ${INTERNAL_API_KEY:}
 
 interaction:
+  recipe-service:
+    base-url: ${INTERACTION_RECIPE_SERVICE_URL:http://127.0.0.1:8082}
   jwt:
     issuer: ${INTERACTION_JWT_ISSUER:recipehub-auth}
     audience: ${INTERACTION_JWT_AUDIENCE:recipehub-api}

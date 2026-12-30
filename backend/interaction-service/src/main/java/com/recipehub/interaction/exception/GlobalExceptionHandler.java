@@ -56,6 +56,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 List.of(), headers, request);
     }
 
+    @ExceptionHandler(ValidationFailedException.class)
+    ResponseEntity<Object> handleValidationFailed(ValidationFailedException exception, WebRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request validation failed",
+                exception.getDetails(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler(RecipeNotFoundException.class)
+    ResponseEntity<Object> handleRecipeNotFound(RecipeNotFoundException exception, WebRequest request) {
+        return error(HttpStatus.NOT_FOUND, "RECIPE_NOT_FOUND", "Recipe not found",
+                List.of(), new HttpHeaders(), request);
+    }
+
+    @ExceptionHandler(DependencyUnavailableException.class)
+    ResponseEntity<Object> handleDependencyUnavailable(
+            DependencyUnavailableException exception, WebRequest request) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE",
+                "Dependency unavailable", List.of(), new HttpHeaders(), request);
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     ResponseEntity<Object> handleConstraintViolation(
             ConstraintViolationException exception, WebRequest request) {

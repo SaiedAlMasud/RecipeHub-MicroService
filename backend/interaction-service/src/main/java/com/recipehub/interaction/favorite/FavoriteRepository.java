@@ -40,4 +40,15 @@ public interface FavoriteRepository extends JpaRepository<Favorite, Favorite.Fav
     int deleteByUserIdAndRecipeId(
             @Param("userId") UUID userId,
             @Param("recipeId") UUID recipeId);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO favorites (user_id, recipe_id, created_at)
+            VALUES (:userId, :recipeId, :createdAt)
+            ON CONFLICT (user_id, recipe_id) DO NOTHING
+            """, nativeQuery = true)
+    int insertIgnore(
+            @Param("userId") UUID userId,
+            @Param("recipeId") UUID recipeId,
+            @Param("createdAt") java.time.Instant createdAt);
 }
