@@ -4,6 +4,13 @@ import java.util.List;
 
 import jakarta.servlet.DispatcherType;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authorization.AuthorizationDecision;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +36,7 @@ public class SecurityConfiguration {
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
+            @Value("${MONITORING_TOKEN:}") String monitoringToken,
             JwtDecoder jwtDecoder,
             JwtAuthenticationConverter jwtAuthenticationConverter,
             ApiAuthenticationEntryPoint authenticationEntryPoint,
@@ -45,6 +53,19 @@ public class SecurityConfiguration {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus")
+                        .access((authentication, context) -> {
+                        String providedToken = context.getRequest()
+                                .getHeader("X-Monitoring-Token");
+
+                        boolean authorized = !monitoringToken.isBlank()
+                                && providedToken != null
+                                && MessageDigest.isEqual(
+                                        monitoringToken.getBytes(StandardCharsets.UTF_8),
+                                        providedToken.getBytes(StandardCharsets.UTF_8));
+
+                        return new AuthorizationDecision(authorized);
+                        })
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/actuator/health",
